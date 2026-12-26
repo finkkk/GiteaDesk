@@ -35,18 +35,18 @@ namespace GiteaDesk
                 Color bgBottom;
                 if (state == TrayIconState.Running)
                 {
-                    bgTop = Color.FromArgb(118, 178, 52);
-                    bgBottom = Color.FromArgb(78, 134, 26);
+                    bgTop = Color.FromArgb(98, 166, 44);
+                    bgBottom = Color.FromArgb(78, 140, 31);
                 }
                 else if (state == TrayIconState.Starting)
                 {
-                    bgTop = Color.FromArgb(245, 174, 46);
+                    bgTop = Color.FromArgb(245, 168, 36);
                     bgBottom = Color.FromArgb(217, 119, 6);
                 }
                 else
                 {
-                    bgTop = Color.FromArgb(156, 163, 175);
-                    bgBottom = Color.FromArgb(107, 114, 128);
+                    bgTop = Color.FromArgb(161, 161, 170);
+                    bgBottom = Color.FromArgb(113, 113, 122);
                 }
 
                 // Rounded square background badge

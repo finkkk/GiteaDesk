@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -12,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -62,13 +62,9 @@ namespace GiteaDesk
         private Border _versionChip;
         private TextBlock _versionChipText;
         private TextBlock _subtitleText;
-        private Border _statusPill;
-        private Ellipse _statusDot;
-        private TextBlock _statusPillText;
 
         // Install view (shown ONLY when Gitea is NOT installed)
-        private Border _installCard;
-        private TextBlock _installTitle;
+        private StackPanel _installSection;
         private TextBlock _installDesc;
         private Button _btnInstallGitea;
         private StackPanel _installProgressPanel;
@@ -84,23 +80,33 @@ namespace GiteaDesk
         private TextBlock _installErrorText;
         private Button _btnRefreshDetect;
 
-        // Installed Gitea cards (ALL collapsed when NOT installed)
-        private Border _statusCard;
-        private Border _perfCard;
-        private Border _ctrlCard;
-        private Border _settingsCard;
+        // Installed sections (ALL collapsed when NOT installed)
+        private StackPanel _installedSections;
 
-        // Status card controls
-        private TextBlock _valUrl;
-        private TextBlock _valPid;
-        private TextBlock _valUptime;
-        private TextBlock _valMode;
+        // Hero status controls
+        private Ellipse _heroDot;
+        private TextBlock _heroStatusText;
+        private TextBlock _heroUrlText;
+        private StackPanel _heroRightRunning;
+        private TextBlock _heroPidUptimeText;
+        private Border _heroModeBadge;
+        private TextBlock _heroModeBadgeText;
+        private Border _heroStoppedBadge;
         private Border _uninitBanner;
         private TextBlock _uninitBannerText;
         private Border _warningBanner;
         private TextBlock _warningText;
 
-        // Performance card controls
+        // Control bar
+        private Button _btnBackground;
+        private Button _btnForeground;
+        private Button _btnStop;
+        private Button _btnOpenWeb;
+        private Button _btnRestart;
+        private Button _btnOpenDir;
+
+        // Performance section
+        private TextBlock _perfMetaText;
         private TextBlock _cpuValueText;
         private Border _cpuBarTrack;
         private Border _cpuBarFill;
@@ -109,65 +115,50 @@ namespace GiteaDesk
         private Border _memBarTrack;
         private Border _memBarFill;
         private Canvas _memChartCanvas;
-        private TextBlock _chipPrivateMem;
-        private TextBlock _chipThreads;
-        private TextBlock _chipHandles;
 
-        // Control card controls
-        private Button _btnBackground;
-        private Button _btnForeground;
-        private Button _btnStop;
-        private Button _btnOpenWeb;
-        private Button _btnRestart;
-        private Button _btnOpenDir;
-
-        // Settings card controls
+        // Settings section
         private CheckBox _chkBootAutoStart;
         private CheckBox _chkAppAutoStart;
         private TextBlock _footerNotice;
 
-        // Palette (WinUI 3 + Gitea Leaf Green)
-        private static readonly Color ColBg = Color.FromRgb(242, 244, 248);
-        private static readonly Color ColCard = Color.FromRgb(255, 255, 255);
-        private static readonly Color ColTile = Color.FromRgb(247, 249, 252);
-        private static readonly Color ColTileBorder = Color.FromRgb(233, 238, 244);
-        private static readonly Color ColBorder = Color.FromRgb(220, 226, 234);
+        // Modern Flat Zinc + Gitea Botanical Green Palette
+        private static readonly Color ColSurface = Color.FromRgb(255, 255, 255);
+        private static readonly Color ColFooterBg = Color.FromRgb(250, 250, 251);
+        private static readonly Color ColFill = Color.FromRgb(244, 244, 245);       // zinc-100
+        private static readonly Color ColFillHover = Color.FromRgb(233, 233, 236);
+        private static readonly Color ColFillSubtle = Color.FromRgb(247, 247, 248);
+        private static readonly Color ColBorder = Color.FromRgb(228, 228, 231);     // zinc-200
+        private static readonly Color ColHairline = Color.FromRgb(239, 239, 242);
 
-        private static readonly Color ColTextPrimary = Color.FromRgb(15, 23, 42);
-        private static readonly Color ColTextSecondary = Color.FromRgb(71, 85, 105);
-        private static readonly Color ColTextMuted = Color.FromRgb(100, 116, 139);
+        private static readonly Color ColTextPrimary = Color.FromRgb(24, 24, 27);   // zinc-900
+        private static readonly Color ColTextSecondary = Color.FromRgb(82, 82, 91); // zinc-600
+        private static readonly Color ColTextMuted = Color.FromRgb(113, 113, 122);  // zinc-500
+        private static readonly Color ColTextFaint = Color.FromRgb(161, 161, 170);  // zinc-400
 
-        private static readonly Color ColGreen = Color.FromRgb(94, 154, 38);
-        private static readonly Color ColGreenHover = Color.FromRgb(77, 128, 30);
-        private static readonly Color ColGreenSoft = Color.FromRgb(238, 247, 229);
-        private static readonly Color ColGreenSoftHover = Color.FromRgb(224, 240, 209);
-        private static readonly Color ColGreenBorder = Color.FromRgb(193, 224, 165);
+        private static readonly Color ColGreen = Color.FromRgb(86, 151, 37);
+        private static readonly Color ColGreenHover = Color.FromRgb(71, 128, 29);
+        private static readonly Color ColGreenText = Color.FromRgb(63, 115, 24);
+        private static readonly Color ColGreenDot = Color.FromRgb(34, 197, 94);
+        private static readonly Color ColGreenSoft = Color.FromRgb(240, 248, 234);
 
-        private static readonly Color ColBlue = Color.FromRgb(2, 132, 199);
-        private static readonly Color ColAmber = Color.FromRgb(217, 119, 6);
-        private static readonly Color ColAmberText = Color.FromRgb(146, 64, 14);
-        private static readonly Color ColAmberSoft = Color.FromRgb(254, 249, 231);
-        private static readonly Color ColAmberBorder = Color.FromRgb(250, 224, 138);
+        private static readonly Color ColBlue = Color.FromRgb(14, 165, 233);
+        private static readonly Color ColAmberDot = Color.FromRgb(245, 158, 11);
+        private static readonly Color ColAmberSoft = Color.FromRgb(255, 251, 235);
+        private static readonly Color ColAmberText = Color.FromRgb(161, 98, 7);
 
         private static readonly Color ColRed = Color.FromRgb(220, 38, 38);
         private static readonly Color ColRedSoft = Color.FromRgb(254, 242, 242);
         private static readonly Color ColRedHover = Color.FromRgb(254, 226, 226);
-        private static readonly Color ColRedBorder = Color.FromRgb(254, 202, 202);
 
-        private static readonly Color ColSegmentBg = Color.FromRgb(241, 245, 249);
-        private static readonly Color ColGraySoft = Color.FromRgb(241, 245, 249);
-        private static readonly Color ColGrayDot = Color.FromRgb(148, 163, 184);
-
-        // Minimalist crisp vector icon paths (16x16 coordinate space)
-        private const string IconPulse = "M1,8 L4.5,8 L6.5,2.5 L9.5,13.5 L11.5,8 L15,8";
-        private const string IconChart = "M2,13 L14,13 M4,13 L4,9 M8,13 L8,5 M12,13 L12,3";
-        private const string IconSliders = "M2,5 L14,5 M2,11 L14,11 M6,3 L6,7 M10,9 L10,13";
-        private const string IconGear = "M8,5.5 A2.5,2.5 0 1 1 7.99,5.5 M8,1.5 L8,3.2 M8,12.8 L8,14.5 M1.5,8 L3.2,8 M12.8,8 L14.5,8 M3.4,3.4 L4.6,4.6 M11.4,11.4 L12.6,12.6 M12.6,3.4 L11.4,4.6 M4.6,11.4 L3.4,12.6";
-        private const string IconExternal = "M7,3 L3,3 L3,13 L13,13 L13,9 M9,3 L13,3 L13,7 M7,9 L13,3";
-        private const string IconFolder = "M2,4 L6,4 L7.5,5.5 L14,5.5 L14,12.5 L2,12.5 Z";
-        private const string IconRefresh = "M13,8 A5,5 0 1 1 11.4,4.3 M13,2 L13,5.2 L9.8,5.2";
-        private const string IconDownload = "M8,2 L8,10.5 M4.5,7 L8,10.5 L11.5,7 M2.5,13 L13.5,13";
-        private const string IconStop = "M4.5,4.5 L11.5,4.5 L11.5,11.5 L4.5,11.5 Z";
+        // Ultra-clean 16x16 SVG-style vector icons
+        private const string IconExternal = "M7,3.5 L3.5,3.5 L3.5,12.5 L12.5,12.5 L12.5,9 M9.5,3.5 L12.5,3.5 L12.5,6.5 M7.2,8.8 L12.5,3.5";
+        private const string IconFolder = "M2.2,4.2 L6,4.2 L7.4,5.6 L13.8,5.6 L13.8,12.2 L2.2,12.2 Z";
+        private const string IconRefresh = "M12.8,8 A4.8,4.8 0 1 1 11.3,4.4 M12.8,2.2 L12.8,5.2 L9.8,5.2";
+        private const string IconDownload = "M8,2.5 L8,10.2 M4.8,7.2 L8,10.4 L11.2,7.2 M2.8,13 L13.2,13";
+        private const string IconStop = "M4.8,4.8 L11.2,4.8 L11.2,11.2 L4.8,11.2 Z";
+        private const string IconMin = "M3.5,8 L12.5,8";
+        private const string IconClose = "M4,4 L12,12 M12,4 L4,12";
+        private const string IconLinkMini = "M6.5,3.5 L12.5,3.5 L12.5,9.5 M4,12 L12.5,3.5";
 
         public MainWindow(string appDir, string selfExePath, bool isAutoStart)
         {
@@ -185,7 +176,6 @@ namespace GiteaDesk
             SyncSettingsControls();
 
             this.Closing += MainWindow_Closing;
-            this.SourceInitialized += MainWindow_SourceInitialized;
             this.Loaded += MainWindow_Loaded;
 
             _timer = new DispatcherTimer();
@@ -196,30 +186,23 @@ namespace GiteaDesk
         private void InitWindowProperties()
         {
             Title = "GiteaDesk";
-            Width = 526;
+            Width = 468; // includes 14px soft shadow margin on left & right (440px panel)
             SizeToContent = SizeToContent.Height;
-            ResizeMode = ResizeMode.CanMinimize;
+            ResizeMode = ResizeMode.NoResize;
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = new SolidColorBrush(ColBg);
             FontFamily = new FontFamily("Microsoft YaHei UI");
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+            TextOptions.SetTextRenderingMode(this, TextRenderingMode.Auto);
 
             try
             {
                 int smallSz = Math.Max(16, WinForms.SystemInformation.SmallIconSize.Width);
                 this.Icon = CreateBitmapSourceFromLogo(smallSz, TrayIconState.Running);
-            }
-            catch { }
-        }
-
-        private void MainWindow_SourceInitialized(object sender, EventArgs e)
-        {
-            try
-            {
-                IntPtr hwnd = new WindowInteropHelper(this).Handle;
-                int preference = 2; // DWMWCP_ROUND on Windows 11
-                DwmSetWindowAttribute(hwnd, 33, ref preference, sizeof(int));
             }
             catch { }
         }
@@ -277,221 +260,542 @@ namespace GiteaDesk
 
         private void BuildUi()
         {
-            StackPanel root = new StackPanel();
-            root.Margin = new Thickness(16, 13, 16, 11);
+            // Transparent outer container reserving space for a crisp floating shadow (zero Win32 border!)
+            Grid outer = new Grid { Margin = new Thickness(14) };
 
-            root.Children.Add(BuildHeader());
+            // Separate sibling shadow layer so inner rounded surface stays razor-sharp
+            Border shadowLayer = new Border
+            {
+                Background = new SolidColorBrush(ColSurface),
+                CornerRadius = new CornerRadius(16),
+                Effect = new DropShadowEffect
+                {
+                    Color = Color.FromRgb(9, 9, 11),
+                    BlurRadius = 20,
+                    ShadowDepth = 4,
+                    Opacity = 0.13
+                }
+            };
+            outer.Children.Add(shadowLayer);
 
-            _installCard = BuildInstallCard();
-            root.Children.Add(_installCard);
+            // Main flat floating panel
+            Border shell = new Border
+            {
+                Background = new SolidColorBrush(ColSurface),
+                BorderBrush = new SolidColorBrush(ColBorder),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(16)
+            };
 
-            _statusCard = BuildStatusCard();
-            root.Children.Add(_statusCard);
+            StackPanel mainStack = new StackPanel();
+            mainStack.Children.Add(BuildTitleBar());
+            mainStack.Children.Add(CreateHairline());
 
-            _perfCard = BuildPerformanceCard();
-            root.Children.Add(_perfCard);
+            _installSection = BuildInstallSection();
+            mainStack.Children.Add(_installSection);
 
-            _ctrlCard = BuildControlCard();
-            root.Children.Add(_ctrlCard);
+            _installedSections = new StackPanel();
+            _installedSections.Children.Add(BuildHeroStatusSection());
+            _installedSections.Children.Add(CreateHairline());
+            _installedSections.Children.Add(BuildControlSection());
+            _installedSections.Children.Add(CreateHairline());
+            _installedSections.Children.Add(BuildPerformanceSection());
+            _installedSections.Children.Add(CreateHairline());
+            _installedSections.Children.Add(BuildSettingsSection());
+            mainStack.Children.Add(_installedSections);
 
-            _settingsCard = BuildSettingsCard();
-            root.Children.Add(_settingsCard);
+            mainStack.Children.Add(BuildFooterStrip());
 
-            _footerNotice = new TextBlock();
-            _footerNotice.FontSize = 11;
-            _footerNotice.Foreground = new SolidColorBrush(ColTextMuted);
-            _footerNotice.HorizontalAlignment = HorizontalAlignment.Center;
-            _footerNotice.Margin = new Thickness(0, 2, 0, 0);
-            root.Children.Add(_footerNotice);
+            shell.Child = mainStack;
+            outer.Children.Add(shell);
 
-            this.Content = root;
+            this.Content = outer;
         }
 
-        private UIElement BuildHeader()
+        private UIElement BuildTitleBar()
         {
-            Grid header = new Grid();
-            header.Margin = new Thickness(2, 0, 2, 14);
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid bar = new Grid
+            {
+                Background = Brushes.Transparent,
+                Margin = new Thickness(20, 14, 12, 12)
+            };
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            bar.MouseLeftButtonDown += Header_MouseLeftButtonDown;
 
-            Image logoImg = new Image();
-            logoImg.Width = 44;
-            logoImg.Height = 44;
-            logoImg.Margin = new Thickness(0, 0, 12, 0);
-            logoImg.VerticalAlignment = VerticalAlignment.Center;
-            RenderOptions.SetBitmapScalingMode(logoImg, BitmapScalingMode.HighQuality);
-            try { logoImg.Source = CreateBitmapSourceFromLogo(128, TrayIconState.Running); } catch { }
-            Grid.SetColumn(logoImg, 0);
-            header.Children.Add(logoImg);
+            Image logo = new Image
+            {
+                Width = 30,
+                Height = 30,
+                Margin = new Thickness(0, 0, 11, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
+            try { logo.Source = CreateBitmapSourceFromLogo(96, TrayIconState.Running); } catch { }
+            Grid.SetColumn(logo, 0);
+            bar.Children.Add(logo);
 
-            StackPanel titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            StackPanel titleRow = new StackPanel { Orientation = Orientation.Horizontal };
-
-            TextBlock titleText = new TextBlock
+            StackPanel titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            StackPanel nameRow = new StackPanel { Orientation = Orientation.Horizontal };
+            nameRow.Children.Add(new TextBlock
             {
                 Text = "GiteaDesk",
-                FontSize = 17.5,
+                FontSize = 14.5,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(ColTextPrimary),
                 VerticalAlignment = VerticalAlignment.Center
-            };
-            titleRow.Children.Add(titleText);
+            });
 
             _versionChip = new Border
             {
-                Background = new SolidColorBrush(ColGreenSoft),
-                BorderBrush = new SolidColorBrush(ColGreenBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(6, 1.5, 6, 1.5),
-                Margin = new Thickness(8, 1, 0, 0),
+                Background = new SolidColorBrush(ColFill),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(5.5, 1.5, 5.5, 1.5),
+                Margin = new Thickness(7, 1, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Visibility = Visibility.Collapsed
             };
             _versionChipText = new TextBlock
             {
-                FontSize = 10.5,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColGreenHover)
+                FontSize = 10,
+                FontWeight = FontWeights.Medium,
+                Foreground = new SolidColorBrush(ColTextSecondary)
             };
             _versionChip.Child = _versionChipText;
-            titleRow.Children.Add(_versionChip);
-            titleStack.Children.Add(titleRow);
+            nameRow.Children.Add(_versionChip);
+            titleStack.Children.Add(nameRow);
 
             _subtitleText = new TextBlock
             {
                 Text = _appDir,
-                FontSize = 11.5,
+                FontSize = 10.5,
                 Foreground = new SolidColorBrush(ColTextMuted),
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 2, 12, 0)
+                Margin = new Thickness(0, 1, 0, 0)
             };
             titleStack.Children.Add(_subtitleText);
             Grid.SetColumn(titleStack, 1);
-            header.Children.Add(titleStack);
+            bar.Children.Add(titleStack);
 
-            _statusPill = new Border
+            // Minimalist flat window controls (- and x)
+            StackPanel winBtns = new StackPanel
             {
-                CornerRadius = new CornerRadius(14),
-                Padding = new Thickness(11, 5, 11, 5),
-                BorderThickness = new Thickness(1),
+                Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            StackPanel pillContent = new StackPanel { Orientation = Orientation.Horizontal };
-            _statusDot = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
-            _statusPillText = new TextBlock { FontSize = 12, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center };
-            pillContent.Children.Add(_statusDot);
-            pillContent.Children.Add(_statusPillText);
-            _statusPill.Child = pillContent;
-            Grid.SetColumn(_statusPill, 2);
-            header.Children.Add(_statusPill);
 
-            return header;
+            Button btnMin = CreateWindowChromeButton(IconMin, ColTextMuted, ColTextPrimary, ColFill, "最小化");
+            btnMin.Margin = new Thickness(0, 0, 2, 0);
+            btnMin.Click += delegate { this.WindowState = WindowState.Minimized; };
+            winBtns.Children.Add(btnMin);
+
+            Button btnClose = CreateWindowChromeButton(IconClose, ColTextMuted, ColRed, ColRedHover, "关闭");
+            btnClose.Click += delegate { this.Close(); };
+            winBtns.Children.Add(btnClose);
+
+            Grid.SetColumn(winBtns, 2);
+            bar.Children.Add(winBtns);
+
+            return bar;
         }
 
-        private Border BuildInstallCard()
+        private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            StackPanel body = new StackPanel();
-            body.HorizontalAlignment = HorizontalAlignment.Stretch;
-            body.Margin = new Thickness(8, 18, 8, 12);
-
-            // Large hero logo with soft green halo
-            Border halo = new Border
+            if (e.ButtonState == MouseButtonState.Pressed && e.ClickCount == 1)
             {
-                Width = 84,
-                Height = 84,
-                CornerRadius = new CornerRadius(42),
+                try { this.DragMove(); } catch { }
+            }
+        }
+
+        private StackPanel BuildHeroStatusSection()
+        {
+            StackPanel section = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+
+            Grid topRow = new Grid();
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            StackPanel statusLine = new StackPanel { Orientation = Orientation.Horizontal };
+            _heroDot = new Ellipse
+            {
+                Width = 8.5,
+                Height = 8.5,
+                Margin = new Thickness(0, 1, 9, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Fill = new SolidColorBrush(ColTextFaint)
+            };
+            statusLine.Children.Add(_heroDot);
+
+            _heroStatusText = new TextBlock
+            {
+                Text = "未运行",
+                FontSize = 20,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(ColTextPrimary),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            statusLine.Children.Add(_heroStatusText);
+            left.Children.Add(statusLine);
+
+            // Clean flat clickable URL line
+            StackPanel urlRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(17.5, 4, 0, 0),
+                Cursor = Cursors.Hand
+            };
+            urlRow.MouseLeftButtonUp += delegate { OpenHomePage(); };
+            _heroUrlText = new TextBlock
+            {
+                Text = _config.LocalUrl,
+                FontSize = 12,
+                Foreground = new SolidColorBrush(ColTextMuted),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            urlRow.MouseEnter += delegate { _heroUrlText.Foreground = new SolidColorBrush(ColTextPrimary); };
+            urlRow.MouseLeave += delegate { _heroUrlText.Foreground = new SolidColorBrush(ColTextMuted); };
+            urlRow.Children.Add(_heroUrlText);
+
+            UIElement linkIco = CreateVectorIcon(IconLinkMini, ColTextFaint, 11, 1.6);
+            ((FrameworkElement)linkIco).Margin = new Thickness(4, 1, 0, 0);
+            urlRow.Children.Add(linkIco);
+            left.Children.Add(urlRow);
+
+            Grid.SetColumn(left, 0);
+            topRow.Children.Add(left);
+
+            // Right compact status details
+            _heroRightRunning = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Visibility = Visibility.Collapsed
+            };
+            _heroPidUptimeText = new TextBlock
+            {
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(ColTextMuted),
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            _heroRightRunning.Children.Add(_heroPidUptimeText);
+
+            _heroModeBadge = new Border
+            {
                 Background = new SolidColorBrush(ColGreenSoft),
-                BorderBrush = new SolidColorBrush(ColGreenBorder),
-                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 2.5, 8, 2.5),
+                Margin = new Thickness(0, 5, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            _heroModeBadgeText = new TextBlock
+            {
+                FontSize = 11,
+                FontWeight = FontWeights.Medium,
+                Foreground = new SolidColorBrush(ColGreenText)
+            };
+            _heroModeBadge.Child = _heroModeBadgeText;
+            _heroRightRunning.Children.Add(_heroModeBadge);
+            Grid.SetColumn(_heroRightRunning, 1);
+            topRow.Children.Add(_heroRightRunning);
+
+            _heroStoppedBadge = new Border
+            {
+                Background = new SolidColorBrush(ColFill),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(9, 3.5, 9, 3.5),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _heroStoppedBadge.Child = new TextBlock
+            {
+                Text = "已停止",
+                FontSize = 11,
+                FontWeight = FontWeights.Medium,
+                Foreground = new SolidColorBrush(ColTextMuted)
+            };
+            Grid.SetColumn(_heroStoppedBadge, 1);
+            topRow.Children.Add(_heroStoppedBadge);
+
+            section.Children.Add(topRow);
+
+            // Optional flat inline notice banners
+            _uninitBanner = new Border
+            {
+                Background = new SolidColorBrush(ColGreenSoft),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(11, 7, 11, 7),
+                Margin = new Thickness(0, 12, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            _uninitBannerText = new TextBlock
+            {
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(ColGreenText),
+                TextWrapping = TextWrapping.Wrap
+            };
+            _uninitBanner.Child = _uninitBannerText;
+            section.Children.Add(_uninitBanner);
+
+            _warningBanner = new Border
+            {
+                Background = new SolidColorBrush(ColAmberSoft),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(11, 7, 11, 7),
+                Margin = new Thickness(0, 12, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            _warningText = new TextBlock
+            {
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(ColAmberText),
+                TextWrapping = TextWrapping.Wrap
+            };
+            _warningBanner.Child = _warningText;
+            section.Children.Add(_warningBanner);
+
+            return section;
+        }
+
+        private StackPanel BuildControlSection()
+        {
+            StackPanel section = new StackPanel { Margin = new Thickness(20, 14, 20, 14) };
+
+            Grid topRow = new Grid();
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(9, GridUnitType.Pixel) });
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84, GridUnitType.Pixel) });
+
+            // Flat borderless segmented control
+            Border segTrack = new Border
+            {
+                Background = new SolidColorBrush(ColFill),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(3)
+            };
+            Grid segGrid = new Grid();
+            segGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            segGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Pixel) });
+            segGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            _btnBackground = CreateFlatButton("后台运行", ColGreen, Colors.White, ColGreenHover, 34, 7.5);
+            _btnBackground.FontWeight = FontWeights.Medium;
+            _btnBackground.Click += delegate { StartOrSwitchAsync(GiteaRunMode.Background); };
+            Grid.SetColumn(_btnBackground, 0);
+            segGrid.Children.Add(_btnBackground);
+
+            _btnForeground = CreateFlatButton("前台运行", Colors.Transparent, ColTextSecondary, ColFillHover, 34, 7.5);
+            _btnForeground.FontWeight = FontWeights.Medium;
+            _btnForeground.Click += delegate { StartOrSwitchAsync(GiteaRunMode.Foreground); };
+            Grid.SetColumn(_btnForeground, 2);
+            segGrid.Children.Add(_btnForeground);
+
+            segTrack.Child = segGrid;
+            Grid.SetColumn(segTrack, 0);
+            topRow.Children.Add(segTrack);
+
+            _btnStop = CreateFlatIconButton("停止", IconStop, ColFill, ColTextFaint, ColRedHover, 40, 10, 12.5, FontWeights.Medium);
+            _btnStop.Click += delegate { StopGiteaAsync(false); };
+            Grid.SetColumn(_btnStop, 2);
+            topRow.Children.Add(_btnStop);
+
+            section.Children.Add(topRow);
+
+            // Flat minimalist quick-action row
+            Grid quickRow = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8, GridUnitType.Pixel) });
+            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76, GridUnitType.Pixel) });
+            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8, GridUnitType.Pixel) });
+            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92, GridUnitType.Pixel) });
+
+            _btnOpenWeb = CreateFlatIconButton("打开首页", IconExternal, ColFillSubtle, ColTextPrimary, ColFillHover, 32, 8, 12, FontWeights.Medium);
+            _btnOpenWeb.Click += delegate { OpenHomePage(); };
+            Grid.SetColumn(_btnOpenWeb, 0);
+            quickRow.Children.Add(_btnOpenWeb);
+
+            _btnRestart = CreateFlatIconButton("重启", IconRefresh, ColFillSubtle, ColTextSecondary, ColFillHover, 32, 8, 12, FontWeights.Medium);
+            _btnRestart.Click += delegate { RestartCurrentModeAsync(); };
+            Grid.SetColumn(_btnRestart, 2);
+            quickRow.Children.Add(_btnRestart);
+
+            _btnOpenDir = CreateFlatIconButton("打开目录", IconFolder, ColFillSubtle, ColTextSecondary, ColFillHover, 32, 8, 12, FontWeights.Medium);
+            _btnOpenDir.Click += delegate { OpenAppDirectory(); };
+            Grid.SetColumn(_btnOpenDir, 4);
+            quickRow.Children.Add(_btnOpenDir);
+
+            section.Children.Add(quickRow);
+            return section;
+        }
+
+        private StackPanel BuildPerformanceSection()
+        {
+            StackPanel section = new StackPanel { Margin = new Thickness(20, 14, 20, 14) };
+
+            Grid header = new Grid { Margin = new Thickness(0, 0, 0, 11) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            header.Children.Add(new TextBlock
+            {
+                Text = "性能监控",
+                FontSize = 11.5,
+                FontWeight = FontWeights.Medium,
+                Foreground = new SolidColorBrush(ColTextMuted),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            _perfMetaText = new TextBlock
+            {
+                Text = "暂无运行数据",
+                FontSize = 11,
+                Foreground = new SolidColorBrush(ColTextFaint),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(_perfMetaText, 1);
+            header.Children.Add(_perfMetaText);
+            section.Children.Add(header);
+
+            // Borderless dual flat metric columns
+            Grid grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22, GridUnitType.Pixel) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            StackPanel cpuCol = CreateFlatMetricColumn("CPU", ColGreen, out _cpuValueText, out _cpuBarTrack, out _cpuBarFill, out _cpuChartCanvas);
+            Grid.SetColumn(cpuCol, 0);
+            grid.Children.Add(cpuCol);
+
+            StackPanel memCol = CreateFlatMetricColumn("内存", ColBlue, out _memValueText, out _memBarTrack, out _memBarFill, out _memChartCanvas);
+            Grid.SetColumn(memCol, 2);
+            grid.Children.Add(memCol);
+
+            section.Children.Add(grid);
+            return section;
+        }
+
+        private StackPanel BuildSettingsSection()
+        {
+            StackPanel section = new StackPanel { Margin = new Thickness(20, 13, 20, 15) };
+
+            section.Children.Add(CreateSettingRow(
+                "开机自启 Gitea",
+                "登录 Windows 时静默后台启动并驻留托盘",
+                out _chkBootAutoStart));
+            _chkBootAutoStart.Checked += ChkBootAutoStart_Changed;
+            _chkBootAutoStart.Unchecked += ChkBootAutoStart_Changed;
+
+            StackPanel row2 = CreateSettingRow(
+                "打开软件时自启 Gitea",
+                "启动 GiteaDesk 时若未运行，自动在后台拉起",
+                out _chkAppAutoStart);
+            row2.Margin = new Thickness(0, 12, 0, 0);
+            section.Children.Add(row2);
+            _chkAppAutoStart.Checked += ChkAppAutoStart_Changed;
+            _chkAppAutoStart.Unchecked += ChkAppAutoStart_Changed;
+
+            return section;
+        }
+
+        private StackPanel BuildInstallSection()
+        {
+            StackPanel section = new StackPanel
+            {
+                Margin = new Thickness(26, 26, 26, 24),
+                Visibility = Visibility.Collapsed
+            };
+
+            // Minimal flat emblem
+            Border badge = new Border
+            {
+                Width = 64,
+                Height = 64,
+                CornerRadius = new CornerRadius(18),
+                Background = new SolidColorBrush(ColGreenSoft),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 16)
             };
             Image heroImg = new Image
             {
-                Width = 56,
-                Height = 56,
+                Width = 42,
+                Height = 42,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
             RenderOptions.SetBitmapScalingMode(heroImg, BitmapScalingMode.HighQuality);
-            try { heroImg.Source = CreateBitmapSourceFromLogo(160, TrayIconState.Running); } catch { }
-            halo.Child = heroImg;
-            body.Children.Add(halo);
+            try { heroImg.Source = CreateBitmapSourceFromLogo(128, TrayIconState.Running); } catch { }
+            badge.Child = heroImg;
+            section.Children.Add(badge);
 
-            _installTitle = new TextBlock
+            section.Children.Add(new TextBlock
             {
-                Text = "当前目录未检测到 Gitea",
-                FontSize = 18.5,
+                Text = "未检测到 Gitea",
+                FontSize = 19,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(ColTextPrimary),
                 HorizontalAlignment = HorizontalAlignment.Center
-            };
-            body.Children.Add(_installTitle);
+            });
 
             _installDesc = new TextBlock
             {
-                Text = "可一键从 Gitea 官网下载最新 Windows 版本，完成后将自动后台启动并打开浏览器初始化设置页。",
+                Text = "一键从官网下载最新 Windows 版，\n完成后自动后台启动并打开浏览器初始化设置页。",
                 FontSize = 12.5,
                 LineHeight = 20,
                 Foreground = new SolidColorBrush(ColTextSecondary),
                 TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center,
-                MaxWidth = 390,
+                MaxWidth = 340,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 8, 0, 14)
+                Margin = new Thickness(0, 8, 0, 16)
             };
-            body.Children.Add(_installDesc);
+            section.Children.Add(_installDesc);
 
-            // Target directory pill (truncates long paths cleanly with ellipsis)
+            // Flat directory chip with ellipsis
             Border dirChip = new Border
             {
-                Background = new SolidColorBrush(ColTile),
-                BorderBrush = new SolidColorBrush(ColTileBorder),
-                BorderThickness = new Thickness(1),
+                Background = new SolidColorBrush(ColFill),
                 CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 6, 12, 6),
+                Padding = new Thickness(11, 6, 11, 6),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                MaxWidth = 420,
-                Margin = new Thickness(0, 0, 0, 18),
+                MaxWidth = 360,
+                Margin = new Thickness(0, 0, 0, 20),
                 ToolTip = _appDir
             };
-            Grid dirChipInner = new Grid();
-            dirChipInner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            dirChipInner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            UIElement folderIco = CreateVectorIcon(IconFolder, ColTextMuted, 13, 1.4);
-            ((FrameworkElement)folderIco).Margin = new Thickness(0, 0, 7, 0);
-            Grid.SetColumn(folderIco, 0);
-            dirChipInner.Children.Add(folderIco);
-            TextBlock dirChipText = new TextBlock
+            Grid dirInner = new Grid();
+            dirInner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            dirInner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            UIElement fIco = CreateVectorIcon(IconFolder, ColTextMuted, 12.5, 1.5);
+            ((FrameworkElement)fIco).Margin = new Thickness(0, 0, 6, 0);
+            Grid.SetColumn(fIco, 0);
+            dirInner.Children.Add(fIco);
+            TextBlock dirText = new TextBlock
             {
-                Text = "安装目录：" + _appDir,
+                Text = _appDir,
                 FontSize = 11.5,
                 Foreground = new SolidColorBrush(ColTextSecondary),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(dirChipText, 1);
-            dirChipInner.Children.Add(dirChipText);
-            dirChip.Child = dirChipInner;
-            body.Children.Add(dirChip);
+            Grid.SetColumn(dirText, 1);
+            dirInner.Children.Add(dirText);
+            dirChip.Child = dirInner;
+            section.Children.Add(dirChip);
 
-            // Primary Install Button
-            _btnInstallGitea = CreateIconButton("一键下载安装 Gitea（官方最新版）", IconDownload,
-                ColGreen, Colors.White, ColGreen, ColGreenHover, 42, 13.5, FontWeights.SemiBold);
+            // Primary solid flat CTA
+            _btnInstallGitea = CreateFlatIconButton("一键下载安装最新版", IconDownload,
+                ColGreen, Colors.White, ColGreenHover, 42, 10, 13.5, FontWeights.SemiBold);
             _btnInstallGitea.HorizontalAlignment = HorizontalAlignment.Stretch;
-            _btnInstallGitea.Margin = new Thickness(18, 0, 18, 0);
+            _btnInstallGitea.Margin = new Thickness(12, 0, 12, 0);
             _btnInstallGitea.Click += delegate { StartOneClickInstall(); };
-            body.Children.Add(_btnInstallGitea);
+            section.Children.Add(_btnInstallGitea);
 
-            // Progress panel (hidden until clicked)
+            // Download progress area
             _installProgressPanel = new StackPanel
             {
-                Margin = new Thickness(18, 16, 18, 0),
+                Margin = new Thickness(12, 16, 12, 0),
                 Visibility = Visibility.Collapsed
             };
-
             Grid stageRow = new Grid();
             stageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             stageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -511,27 +815,26 @@ namespace GiteaDesk
                 Text = "",
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColGreenHover)
+                Foreground = new SolidColorBrush(ColGreenText)
             };
             Grid.SetColumn(_installPercentText, 1);
             stageRow.Children.Add(_installPercentText);
             _installProgressPanel.Children.Add(stageRow);
 
-            // Sleek rounded install progress bar
             _installBarTrack = new Border
             {
-                Height = 7,
-                CornerRadius = new CornerRadius(3.5),
-                Background = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
-                Margin = new Thickness(0, 8, 0, 7),
+                Height = 4,
+                CornerRadius = new CornerRadius(2),
+                Background = new SolidColorBrush(ColFill),
+                Margin = new Thickness(0, 9, 0, 8),
                 ClipToBounds = true
             };
             _installBarSlide = new TranslateTransform(0, 0);
             _installBarFill = new Border
             {
-                Height = 7,
+                Height = 4,
                 Width = 0,
-                CornerRadius = new CornerRadius(3.5),
+                CornerRadius = new CornerRadius(2),
                 Background = new SolidColorBrush(ColGreen),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 RenderTransform = _installBarSlide
@@ -542,36 +845,32 @@ namespace GiteaDesk
             Grid statsRow = new Grid();
             statsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             statsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
             _installStatsText = new TextBlock
             {
                 Text = "正在连接 dl.gitea.com ...",
-                FontSize = 11.5,
+                FontSize = 11,
                 Foreground = new SolidColorBrush(ColTextMuted),
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(_installStatsText, 0);
             statsRow.Children.Add(_installStatsText);
 
-            _btnCancelInstall = CreateStyledButton("取消下载", Colors.White, ColRed, ColRedBorder, ColRedSoft, 26);
+            _btnCancelInstall = CreateFlatButton("取消", Colors.Transparent, ColRed, ColRedSoft, 24, 6);
             _btnCancelInstall.FontSize = 11.5;
-            _btnCancelInstall.Padding = new Thickness(2, 0, 2, 0);
+            _btnCancelInstall.Padding = new Thickness(4, 0, 4, 0);
             _btnCancelInstall.Click += delegate { CancelOneClickInstall(); };
             Grid.SetColumn(_btnCancelInstall, 1);
             statsRow.Children.Add(_btnCancelInstall);
-
             _installProgressPanel.Children.Add(statsRow);
-            body.Children.Add(_installProgressPanel);
+            section.Children.Add(_installProgressPanel);
 
-            // Error banner (hidden unless install failed)
+            // Flat error banner
             _installErrorBanner = new Border
             {
                 Background = new SolidColorBrush(ColRedSoft),
-                BorderBrush = new SolidColorBrush(ColRedBorder),
-                BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12, 8, 12, 8),
-                Margin = new Thickness(18, 14, 18, 0),
+                Margin = new Thickness(12, 14, 12, 0),
                 Visibility = Visibility.Collapsed
             };
             _installErrorText = new TextBlock
@@ -581,530 +880,124 @@ namespace GiteaDesk
                 TextWrapping = TextWrapping.Wrap
             };
             _installErrorBanner.Child = _installErrorText;
-            body.Children.Add(_installErrorBanner);
+            section.Children.Add(_installErrorBanner);
 
-            // Secondary row: Refresh / Open Folder
-            Grid secondaryRow = new Grid
-            {
-                Margin = new Thickness(18, 18, 18, 0)
-            };
-            secondaryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            secondaryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10, GridUnitType.Pixel) });
-            secondaryRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            // Minimal secondary buttons
+            Grid secRow = new Grid { Margin = new Thickness(12, 16, 12, 0) };
+            secRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            secRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10, GridUnitType.Pixel) });
+            secRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            _btnRefreshDetect = CreateIconButton("刷新检测", IconRefresh, Colors.White, ColTextSecondary, ColBorder, ColGraySoft, 34, 12, FontWeights.Medium);
+            _btnRefreshDetect = CreateFlatIconButton("刷新检测", IconRefresh, ColFillSubtle, ColTextSecondary, ColFillHover, 34, 8, 12, FontWeights.Medium);
             _btnRefreshDetect.Click += delegate { ManualRefreshDetection(); };
             Grid.SetColumn(_btnRefreshDetect, 0);
-            secondaryRow.Children.Add(_btnRefreshDetect);
+            secRow.Children.Add(_btnRefreshDetect);
 
-            Button openDirBtn = CreateIconButton("打开目录", IconFolder, Colors.White, ColTextSecondary, ColBorder, ColGraySoft, 34, 12, FontWeights.Medium);
+            Button openDirBtn = CreateFlatIconButton("打开目录", IconFolder, ColFillSubtle, ColTextSecondary, ColFillHover, 34, 8, 12, FontWeights.Medium);
             openDirBtn.Click += delegate { OpenAppDirectory(); };
             Grid.SetColumn(openDirBtn, 2);
-            secondaryRow.Children.Add(openDirBtn);
+            secRow.Children.Add(openDirBtn);
+            section.Children.Add(secRow);
 
-            body.Children.Add(secondaryRow);
-
-            TextBlock hint = new TextBlock
+            section.Children.Add(new TextBlock
             {
-                Text = "若你已有 Gitea 安装文件，将其放入上述目录后点击「刷新检测」即可",
+                Text = "已有 gitea*.exe 可直接放入该目录后点「刷新检测」",
                 FontSize = 11,
-                Foreground = new SolidColorBrush(ColTextMuted),
+                Foreground = new SolidColorBrush(ColTextFaint),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 14, 0, 0)
-            };
-            body.Children.Add(hint);
-
-            return CreateCard(body, 9);
-        }
-
-        private Border BuildStatusCard()
-        {
-            StackPanel body = new StackPanel();
-            body.Children.Add(CreateSectionHeader("运行情况", IconPulse, ColGreen));
-
-            Grid infoGrid = new Grid();
-            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.22, GridUnitType.Star) });
-            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(9, GridUnitType.Pixel) });
-            infoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.78, GridUnitType.Star) });
-            infoGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            infoGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(9, GridUnitType.Pixel) });
-            infoGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-            Border tileUrl = CreateInfoTile("访问地址", out _valUrl, true);
-            _valUrl.Cursor = Cursors.Hand;
-            _valUrl.MouseLeftButtonUp += delegate { OpenHomePage(); };
-            Grid.SetRow(tileUrl, 0); Grid.SetColumn(tileUrl, 0);
-            infoGrid.Children.Add(tileUrl);
-
-            Border tilePid = CreateInfoTile("进程 PID", out _valPid, false);
-            Grid.SetRow(tilePid, 0); Grid.SetColumn(tilePid, 2);
-            infoGrid.Children.Add(tilePid);
-
-            Border tileUptime = CreateInfoTile("运行时长", out _valUptime, false);
-            Grid.SetRow(tileUptime, 2); Grid.SetColumn(tileUptime, 0);
-            infoGrid.Children.Add(tileUptime);
-
-            Border tileMode = CreateInfoTile("运行模式", out _valMode, false);
-            Grid.SetRow(tileMode, 2); Grid.SetColumn(tileMode, 2);
-            infoGrid.Children.Add(tileMode);
-
-            body.Children.Add(infoGrid);
-
-            _uninitBanner = new Border
-            {
-                Background = new SolidColorBrush(ColGreenSoft),
-                BorderBrush = new SolidColorBrush(ColGreenBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(11, 7, 11, 7),
-                Margin = new Thickness(0, 10, 0, 0),
-                Visibility = Visibility.Collapsed
-            };
-            _uninitBannerText = new TextBlock
-            {
-                FontSize = 11.5,
-                Foreground = new SolidColorBrush(ColGreenHover),
-                TextWrapping = TextWrapping.Wrap
-            };
-            _uninitBanner.Child = _uninitBannerText;
-            body.Children.Add(_uninitBanner);
-
-            _warningBanner = new Border
-            {
-                Background = new SolidColorBrush(ColAmberSoft),
-                BorderBrush = new SolidColorBrush(ColAmberBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(11, 7, 11, 7),
-                Margin = new Thickness(0, 10, 0, 0),
-                Visibility = Visibility.Collapsed
-            };
-            _warningText = new TextBlock
-            {
-                FontSize = 11.5,
-                Foreground = new SolidColorBrush(ColAmberText),
-                TextWrapping = TextWrapping.Wrap
-            };
-            _warningBanner.Child = _warningText;
-            body.Children.Add(_warningBanner);
-
-            return CreateCard(body, 9);
-        }
-
-        private Border BuildPerformanceCard()
-        {
-            StackPanel body = new StackPanel();
-            body.Children.Add(CreateSectionHeader("性能占用", IconChart, ColBlue));
-
-            Grid perfGrid = new Grid();
-            perfGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            perfGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10, GridUnitType.Pixel) });
-            perfGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            Border cpuBox = CreateMetricBox("CPU 占用", ColGreen, out _cpuValueText, out _cpuBarTrack, out _cpuBarFill, out _cpuChartCanvas);
-            Grid.SetColumn(cpuBox, 0);
-            perfGrid.Children.Add(cpuBox);
-
-            Border memBox = CreateMetricBox("内存占用", ColBlue, out _memValueText, out _memBarTrack, out _memBarFill, out _memChartCanvas);
-            Grid.SetColumn(memBox, 2);
-            perfGrid.Children.Add(memBox);
-
-            body.Children.Add(perfGrid);
-
-            StackPanel chips = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Margin = new Thickness(0, 10, 0, 0)
-            };
-            chips.Children.Add(CreateMetaChip("私有内存", out _chipPrivateMem));
-            chips.Children.Add(CreateMetaChip("线程数", out _chipThreads));
-            chips.Children.Add(CreateMetaChip("句柄数", out _chipHandles));
-            body.Children.Add(chips);
-
-            return CreateCard(body, 9);
-        }
-
-        private Border BuildControlCard()
-        {
-            StackPanel body = new StackPanel();
-            body.Children.Add(CreateSectionHeader("服务控制", IconSliders, ColTextSecondary));
-
-            Grid topRow = new Grid();
-            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(9, GridUnitType.Pixel) });
-            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(116, GridUnitType.Pixel) });
-
-            // Segmented Background / Foreground switcher
-            Border segContainer = new Border
-            {
-                Background = new SolidColorBrush(ColSegmentBg),
-                BorderBrush = new SolidColorBrush(ColTileBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(3)
-            };
-            Grid segGrid = new Grid();
-            segGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            segGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Pixel) });
-            segGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            _btnBackground = CreateStyledButton("后台运行", ColGreen, Colors.White, ColGreen, ColGreenHover, 32);
-            _btnBackground.FontSize = 12.5;
-            _btnBackground.Click += delegate { StartOrSwitchAsync(GiteaRunMode.Background); };
-            Grid.SetColumn(_btnBackground, 0);
-            segGrid.Children.Add(_btnBackground);
-
-            _btnForeground = CreateStyledButton("前台运行", Colors.Transparent, ColTextSecondary, Colors.Transparent, Colors.White, 32);
-            _btnForeground.FontSize = 12.5;
-            _btnForeground.Click += delegate { StartOrSwitchAsync(GiteaRunMode.Foreground); };
-            Grid.SetColumn(_btnForeground, 2);
-            segGrid.Children.Add(_btnForeground);
-
-            segContainer.Child = segGrid;
-            Grid.SetColumn(segContainer, 0);
-            topRow.Children.Add(segContainer);
-
-            _btnStop = CreateIconButton("停止运行", IconStop, ColRedSoft, ColRed, ColRedBorder, ColRedHover, 38, 12.5, FontWeights.Medium);
-            _btnStop.Click += delegate { StopGiteaAsync(false); };
-            Grid.SetColumn(_btnStop, 2);
-            topRow.Children.Add(_btnStop);
-
-            body.Children.Add(topRow);
-
-            Grid quickRow = new Grid { Margin = new Thickness(0, 9, 0, 0) };
-            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8, GridUnitType.Pixel) });
-            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78, GridUnitType.Pixel) });
-            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8, GridUnitType.Pixel) });
-            quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96, GridUnitType.Pixel) });
-
-            _btnOpenWeb = CreateIconButton("打开 Gitea 首页", IconExternal,
-                ColGreenSoft, ColGreenHover, ColGreenBorder, ColGreenSoftHover, 34, 12.5, FontWeights.Medium);
-            _btnOpenWeb.Click += delegate { OpenHomePage(); };
-            Grid.SetColumn(_btnOpenWeb, 0);
-            quickRow.Children.Add(_btnOpenWeb);
-
-            _btnRestart = CreateIconButton("重启", IconRefresh,
-                Colors.White, ColTextSecondary, ColBorder, ColGraySoft, 34, 12, FontWeights.Medium);
-            _btnRestart.Click += delegate { RestartCurrentModeAsync(); };
-            Grid.SetColumn(_btnRestart, 2);
-            quickRow.Children.Add(_btnRestart);
-
-            _btnOpenDir = CreateIconButton("打开目录", IconFolder,
-                Colors.White, ColTextSecondary, ColBorder, ColGraySoft, 34, 12, FontWeights.Medium);
-            _btnOpenDir.Click += delegate { OpenAppDirectory(); };
-            Grid.SetColumn(_btnOpenDir, 4);
-            quickRow.Children.Add(_btnOpenDir);
-
-            body.Children.Add(quickRow);
-            return CreateCard(body, 9);
-        }
-
-        private Border BuildSettingsCard()
-        {
-            StackPanel body = new StackPanel();
-            body.Children.Add(CreateSectionHeader("启动设置", IconGear, ColTextSecondary));
-
-            body.Children.Add(CreateSettingRow(
-                "开机自启 Gitea 服务",
-                "登录 Windows 时自动在后台启动并驻留托盘（无需管理员）",
-                out _chkBootAutoStart));
-            _chkBootAutoStart.Checked += ChkBootAutoStart_Changed;
-            _chkBootAutoStart.Unchecked += ChkBootAutoStart_Changed;
-
-            body.Children.Add(new Border
-            {
-                Height = 1,
-                Background = new SolidColorBrush(Color.FromRgb(239, 242, 246)),
-                Margin = new Thickness(0, 8, 0, 8)
             });
 
-            body.Children.Add(CreateSettingRow(
-                "开启软件时自启 Gitea 服务",
-                "双击打开本控制台时，若 Gitea 未运行则自动后台启动",
-                out _chkAppAutoStart));
-            _chkAppAutoStart.Checked += ChkAppAutoStart_Changed;
-            _chkAppAutoStart.Unchecked += ChkAppAutoStart_Changed;
-
-            return CreateCard(body, 8);
+            return section;
         }
 
-        private Border CreateCard(UIElement child, double bottomMargin)
+        private Border BuildFooterStrip()
+        {
+            Border footer = new Border
+            {
+                Background = new SolidColorBrush(ColFooterBg),
+                BorderBrush = new SolidColorBrush(ColHairline),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                CornerRadius = new CornerRadius(0, 0, 15, 15),
+                Padding = new Thickness(16, 9, 16, 9)
+            };
+            _footerNotice = new TextBlock
+            {
+                FontSize = 10.5,
+                Foreground = new SolidColorBrush(ColTextMuted),
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            footer.Child = _footerNotice;
+            return footer;
+        }
+
+        private Border CreateHairline()
         {
             return new Border
             {
-                Background = new SolidColorBrush(ColCard),
-                BorderBrush = new SolidColorBrush(ColBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(14, 10.5, 14, 10.5),
-                Margin = new Thickness(0, 0, 0, bottomMargin),
-                Child = child
+                Height = 1,
+                Background = new SolidColorBrush(ColHairline)
             };
         }
 
-        private UIElement CreateSectionHeader(string text, string iconPathData, Color iconColor)
+        private StackPanel CreateFlatMetricColumn(string label, Color accent, out TextBlock valueText, out Border barTrack, out Border barFill, out Canvas chartCanvas)
         {
-            StackPanel row = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Margin = new Thickness(1, 0, 0, 8)
-            };
-            UIElement ico = CreateVectorIcon(iconPathData, iconColor, 13.5, 1.6);
-            ((FrameworkElement)ico).Margin = new Thickness(0, 0, 6, 0);
-            row.Children.Add(ico);
-
-            row.Children.Add(new TextBlock
-            {
-                Text = text,
-                FontSize = 12.5,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColTextSecondary),
-                VerticalAlignment = VerticalAlignment.Center
-            });
-            return row;
-        }
-
-        private Border CreateInfoTile(string label, out TextBlock valueText, bool isLink)
-        {
-            Border tile = new Border
-            {
-                Background = new SolidColorBrush(ColTile),
-                BorderBrush = new SolidColorBrush(ColTileBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(11, 8, 11, 8)
-            };
-            StackPanel sp = new StackPanel();
-            sp.Children.Add(new TextBlock
-            {
-                Text = label,
-                FontSize = 11,
-                Foreground = new SolidColorBrush(ColTextMuted)
-            });
-
-            valueText = new TextBlock
-            {
-                Text = "—",
-                FontSize = 13.5,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(isLink ? ColGreenHover : ColTextPrimary),
-                Margin = new Thickness(0, 2, 0, 0),
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            if (isLink) valueText.TextDecorations = TextDecorations.Underline;
-            sp.Children.Add(valueText);
-
-            tile.Child = sp;
-            return tile;
-        }
-
-        private Border CreateMetricBox(string label, Color accent, out TextBlock valueText, out Border barTrack, out Border barFill, out Canvas chartCanvas)
-        {
-            Border box = new Border
-            {
-                Background = new SolidColorBrush(ColTile),
-                BorderBrush = new SolidColorBrush(ColTileBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(12, 10, 12, 9)
-            };
-
-            StackPanel sp = new StackPanel();
+            StackPanel col = new StackPanel();
             Grid top = new Grid();
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            TextBlock lbl = new TextBlock
+            top.Children.Add(new TextBlock
             {
                 Text = label,
                 FontSize = 11.5,
                 Foreground = new SolidColorBrush(ColTextMuted),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(lbl, 0);
-            top.Children.Add(lbl);
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 0, 2)
+            });
 
             valueText = new TextBlock
             {
                 Text = "—",
-                FontSize = 16.5,
+                FontSize = 18,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColTextPrimary)
+                Foreground = new SolidColorBrush(ColTextPrimary),
+                HorizontalAlignment = HorizontalAlignment.Right
             };
             Grid.SetColumn(valueText, 1);
             top.Children.Add(valueText);
-            sp.Children.Add(top);
+            col.Children.Add(top);
 
             barTrack = new Border
             {
-                Height = 5,
-                CornerRadius = new CornerRadius(2.5),
-                Background = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
-                Margin = new Thickness(0, 8, 0, 8),
+                Height = 3.5,
+                CornerRadius = new CornerRadius(1.75),
+                Background = new SolidColorBrush(ColFill),
+                Margin = new Thickness(0, 7, 0, 8),
                 ClipToBounds = true
             };
             barFill = new Border
             {
-                Height = 5,
+                Height = 3.5,
                 Width = 0,
-                CornerRadius = new CornerRadius(2.5),
+                CornerRadius = new CornerRadius(1.75),
                 Background = new SolidColorBrush(accent),
                 HorizontalAlignment = HorizontalAlignment.Left
             };
             barTrack.Child = barFill;
-            sp.Children.Add(barTrack);
+            col.Children.Add(barTrack);
 
             chartCanvas = new Canvas
             {
-                Height = 29,
+                Height = 28,
                 ClipToBounds = true
             };
-            sp.Children.Add(chartCanvas);
+            col.Children.Add(chartCanvas);
 
-            box.Child = sp;
-            return box;
+            return col;
         }
 
-        private Border CreateMetaChip(string label, out TextBlock valueText)
-        {
-            Border chip = new Border
-            {
-                Background = new SolidColorBrush(ColTile),
-                BorderBrush = new SolidColorBrush(ColTileBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(8, 3.5, 8, 3.5),
-                Margin = new Thickness(0, 0, 7, 0)
-            };
-            StackPanel sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(new TextBlock
-            {
-                Text = label + " ",
-                FontSize = 11,
-                Foreground = new SolidColorBrush(ColTextMuted)
-            });
-            valueText = new TextBlock
-            {
-                Text = "—",
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColTextSecondary)
-            };
-            sp.Children.Add(valueText);
-            chip.Child = sp;
-            return chip;
-        }
-
-        private UIElement CreateVectorIcon(string pathData, Color color, double size, double strokeThickness)
-        {
-            Canvas canvas = new Canvas
-            {
-                Width = 16,
-                Height = 16
-            };
-            System.Windows.Shapes.Path p = new System.Windows.Shapes.Path
-            {
-                Data = Geometry.Parse(pathData),
-                Stroke = new SolidColorBrush(color),
-                StrokeThickness = strokeThickness,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round,
-                StrokeLineJoin = PenLineJoin.Round
-            };
-            canvas.Children.Add(p);
-
-            Viewbox vb = new Viewbox
-            {
-                Width = size,
-                Height = size,
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = canvas
-            };
-            return vb;
-        }
-
-        private Button CreateStyledButton(string text, Color bg, Color fg, Color border, Color hoverBg, double height)
-        {
-            Button btn = new Button
-            {
-                Content = text,
-                Height = height,
-                FontSize = 12.5,
-                FontWeight = FontWeights.Medium,
-                Foreground = new SolidColorBrush(fg),
-                Background = new SolidColorBrush(bg),
-                BorderBrush = new SolidColorBrush(border),
-                BorderThickness = new Thickness(1),
-                Cursor = Cursors.Hand,
-                Tag = new SolidColorBrush(hoverBg)
-            };
-            ApplyButtonTemplate(btn, 8);
-            return btn;
-        }
-
-        private Button CreateIconButton(string text, string iconPathData, Color bg, Color fg, Color border, Color hoverBg,
-            double height, double fontSize, FontWeight fontWeight)
-        {
-            Button btn = new Button
-            {
-                Height = height,
-                FontSize = fontSize,
-                FontWeight = fontWeight,
-                Foreground = new SolidColorBrush(fg),
-                Background = new SolidColorBrush(bg),
-                BorderBrush = new SolidColorBrush(border),
-                BorderThickness = new Thickness(1),
-                Cursor = Cursors.Hand,
-                Tag = new SolidColorBrush(hoverBg)
-            };
-            SetIconButtonContent(btn, text, iconPathData, fg);
-            ApplyButtonTemplate(btn, 8);
-            return btn;
-        }
-
-        private void SetIconButtonContent(Button btn, string text, string iconPathData, Color iconColor)
-        {
-            StackPanel sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            UIElement ico = CreateVectorIcon(iconPathData, iconColor, 13.5, 1.6);
-            ((FrameworkElement)ico).Margin = new Thickness(0, 0, 6, 0);
-            sp.Children.Add(ico);
-            sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
-            btn.Content = sp;
-        }
-
-        private void ApplyButtonTemplate(Button btn, double cornerRadius)
-        {
-            ControlTemplate template = new ControlTemplate(typeof(Button));
-            FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border), "bd");
-            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
-            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
-            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
-            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(cornerRadius));
-
-            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
-            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            cp.SetValue(ContentPresenter.MarginProperty, new Thickness(8, 0, 8, 0));
-            bd.AppendChild(cp);
-            template.VisualTree = bd;
-
-            Trigger hoverTrigger = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
-            Binding hoverBinding = new Binding("Tag")
-            {
-                RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent)
-            };
-            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, hoverBinding, "bd"));
-            template.Triggers.Add(hoverTrigger);
-
-            Trigger pressedTrigger = new Trigger { Property = Button.IsPressedProperty, Value = true };
-            pressedTrigger.Setters.Add(new Setter(Border.OpacityProperty, 0.85, "bd"));
-            template.Triggers.Add(pressedTrigger);
-
-            btn.Template = template;
-        }
-
-        private Grid CreateSettingRow(string title, string description, out CheckBox toggle)
+        private StackPanel CreateSettingRow(string title, string description, out CheckBox toggle)
         {
             Grid row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1114,7 +1007,7 @@ namespace GiteaDesk
             textStack.Children.Add(new TextBlock
             {
                 Text = title,
-                FontSize = 13,
+                FontSize = 12.5,
                 FontWeight = FontWeights.Medium,
                 Foreground = new SolidColorBrush(ColTextPrimary)
             });
@@ -1134,27 +1027,27 @@ namespace GiteaDesk
             Grid.SetColumn(toggle, 1);
             row.Children.Add(toggle);
 
-            return row;
+            StackPanel wrap = new StackPanel();
+            wrap.Children.Add(row);
+            return wrap;
         }
 
         private CheckBox CreateToggleSwitch()
         {
-            CheckBox cb = new CheckBox { Cursor = Cursors.Hand, Width = 42, Height = 22 };
+            CheckBox cb = new CheckBox { Cursor = Cursors.Hand, Width = 38, Height = 20 };
 
             ControlTemplate tpl = new ControlTemplate(typeof(CheckBox));
             FrameworkElementFactory track = new FrameworkElementFactory(typeof(Border), "track");
-            track.SetValue(Border.WidthProperty, 42.0);
-            track.SetValue(Border.HeightProperty, 22.0);
-            track.SetValue(Border.CornerRadiusProperty, new CornerRadius(11));
-            track.SetValue(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(203, 213, 225)));
+            track.SetValue(Border.WidthProperty, 38.0);
+            track.SetValue(Border.HeightProperty, 20.0);
+            track.SetValue(Border.CornerRadiusProperty, new CornerRadius(10));
+            track.SetValue(Border.BackgroundProperty, new SolidColorBrush(ColBorder));
 
             FrameworkElementFactory grid = new FrameworkElementFactory(typeof(Grid));
             FrameworkElementFactory thumb = new FrameworkElementFactory(typeof(Ellipse), "thumb");
-            thumb.SetValue(Ellipse.WidthProperty, 16.0);
-            thumb.SetValue(Ellipse.HeightProperty, 16.0);
+            thumb.SetValue(Ellipse.WidthProperty, 14.0);
+            thumb.SetValue(Ellipse.HeightProperty, 14.0);
             thumb.SetValue(Ellipse.FillProperty, Brushes.White);
-            thumb.SetValue(Ellipse.StrokeProperty, new SolidColorBrush(Color.FromArgb(40, 15, 23, 42)));
-            thumb.SetValue(Ellipse.StrokeThicknessProperty, 0.6);
             thumb.SetValue(Ellipse.HorizontalAlignmentProperty, HorizontalAlignment.Left);
             thumb.SetValue(Ellipse.VerticalAlignmentProperty, VerticalAlignment.Center);
             thumb.SetValue(Ellipse.MarginProperty, new Thickness(3, 0, 0, 0));
@@ -1170,6 +1063,139 @@ namespace GiteaDesk
 
             cb.Template = tpl;
             return cb;
+        }
+
+        private Button CreateWindowChromeButton(string iconPathData, Color fg, Color hoverFg, Color hoverBg, string tooltip)
+        {
+            Button btn = new Button
+            {
+                Width = 28,
+                Height = 28,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                ToolTip = tooltip,
+                Content = CreateVectorIcon(iconPathData, fg, 11.5, 1.55)
+            };
+
+            ControlTemplate tpl = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border), "bd");
+            bd.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            tpl.VisualTree = bd;
+
+            Trigger over = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            over.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(hoverBg), "bd"));
+            tpl.Triggers.Add(over);
+
+            Trigger down = new Trigger { Property = Button.IsPressedProperty, Value = true };
+            down.Setters.Add(new Setter(Border.OpacityProperty, 0.78, "bd"));
+            tpl.Triggers.Add(down);
+
+            btn.Template = tpl;
+            btn.MouseEnter += delegate { btn.Content = CreateVectorIcon(iconPathData, hoverFg, 11.5, 1.55); };
+            btn.MouseLeave += delegate { btn.Content = CreateVectorIcon(iconPathData, fg, 11.5, 1.55); };
+            return btn;
+        }
+
+        private Button CreateFlatButton(string text, Color bg, Color fg, Color hoverBg, double height, double cornerRadius)
+        {
+            Button btn = new Button
+            {
+                Content = text,
+                Height = height,
+                FontSize = 12.5,
+                Foreground = new SolidColorBrush(fg),
+                Background = new SolidColorBrush(bg),
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                Tag = new SolidColorBrush(hoverBg)
+            };
+            ApplyFlatButtonTemplate(btn, cornerRadius);
+            return btn;
+        }
+
+        private Button CreateFlatIconButton(string text, string iconPathData, Color bg, Color fg, Color hoverBg,
+            double height, double cornerRadius, double fontSize, FontWeight fontWeight)
+        {
+            Button btn = new Button
+            {
+                Height = height,
+                FontSize = fontSize,
+                FontWeight = fontWeight,
+                Foreground = new SolidColorBrush(fg),
+                Background = new SolidColorBrush(bg),
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                Tag = new SolidColorBrush(hoverBg)
+            };
+            SetFlatIconButtonContent(btn, text, iconPathData, fg);
+            ApplyFlatButtonTemplate(btn, cornerRadius);
+            return btn;
+        }
+
+        private void SetFlatIconButtonContent(Button btn, string text, string iconPathData, Color iconColor)
+        {
+            StackPanel sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            UIElement ico = CreateVectorIcon(iconPathData, iconColor, 13, 1.6);
+            ((FrameworkElement)ico).Margin = new Thickness(0, 0, 5.5, 0);
+            sp.Children.Add(ico);
+            sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            btn.Content = sp;
+        }
+
+        private void ApplyFlatButtonTemplate(Button btn, double cornerRadius)
+        {
+            ControlTemplate template = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border), "bd");
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(cornerRadius));
+
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            cp.SetValue(ContentPresenter.MarginProperty, new Thickness(8, 0, 8, 0));
+            bd.AppendChild(cp);
+            template.VisualTree = bd;
+
+            Trigger hoverTrigger = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            Binding hoverBinding = new Binding("Tag")
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent)
+            };
+            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, hoverBinding, "bd"));
+            template.Triggers.Add(hoverTrigger);
+
+            Trigger pressedTrigger = new Trigger { Property = Button.IsPressedProperty, Value = true };
+            pressedTrigger.Setters.Add(new Setter(Border.OpacityProperty, 0.82, "bd"));
+            template.Triggers.Add(pressedTrigger);
+
+            btn.Template = template;
+        }
+
+        private UIElement CreateVectorIcon(string pathData, Color color, double size, double strokeThickness)
+        {
+            Canvas canvas = new Canvas { Width = 16, Height = 16 };
+            canvas.Children.Add(new Path
+            {
+                Data = Geometry.Parse(pathData),
+                Stroke = new SolidColorBrush(color),
+                StrokeThickness = strokeThickness,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round
+            });
+            return new Viewbox
+            {
+                Width = size,
+                Height = size,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = canvas
+            };
         }
 
         private BitmapSource CreateBitmapSourceFromLogo(int size, TrayIconState state)
@@ -1237,7 +1263,6 @@ namespace GiteaDesk
             _config = GiteaConfigInfo.Load(_appDir);
             if (!_config.IsInstalled)
             {
-                // Nothing to autostart yet — show installer view cleanly instead of staying invisible.
                 this.Show();
                 return;
             }
@@ -1315,7 +1340,6 @@ namespace GiteaDesk
             bool installed = _config.IsInstalled;
             if (_uiShowingInstalled.HasValue && _uiShowingInstalled.Value == installed)
             {
-                // Still keep version chip fresh if executable name changed
                 UpdateHeaderMetadata();
                 return;
             }
@@ -1325,31 +1349,24 @@ namespace GiteaDesk
 
             if (installed)
             {
-                _installCard.Visibility = Visibility.Collapsed;
-                _statusCard.Visibility = Visibility.Visible;
-                _perfCard.Visibility = Visibility.Visible;
-                _ctrlCard.Visibility = Visibility.Visible;
-                _settingsCard.Visibility = Visibility.Visible;
-                _footerNotice.Text = "服务运行时关闭窗口将收进系统托盘 · 右键托盘图标可停止服务并退出";
+                _installSection.Visibility = Visibility.Collapsed;
+                _installedSections.Visibility = Visibility.Visible;
+                _footerNotice.Text = "运行时关闭窗口将收进系统托盘 · 右键托盘图标可停止并退出";
                 SyncSettingsControls();
             }
             else
             {
-                // Strictly hide all Gitea-related settings and control cards when not installed
-                _installCard.Visibility = Visibility.Visible;
-                _statusCard.Visibility = Visibility.Collapsed;
-                _perfCard.Visibility = Visibility.Collapsed;
-                _ctrlCard.Visibility = Visibility.Collapsed;
-                _settingsCard.Visibility = Visibility.Collapsed;
+                // Strictly hide all Gitea settings and control sections when not installed
+                _installSection.Visibility = Visibility.Visible;
+                _installedSections.Visibility = Visibility.Collapsed;
                 _notifyIcon.Visible = false;
-                SetStatusPill("未安装", ColGraySoft, ColBorder, ColGrayDot, ColTextSecondary);
                 _footerNotice.Text = "未检测到 Gitea 可执行文件，相关服务设置已自动隐藏";
             }
         }
 
         private void UpdateHeaderMetadata()
         {
-            _subtitleText.Text = _config.IsInstalled ? _appDir : ("安装目录：" + _appDir);
+            _subtitleText.Text = _config.IsInstalled ? _appDir : ("安装目录 · " + _appDir);
             if (_config.IsInstalled && !string.IsNullOrEmpty(_config.Version))
             {
                 _versionChipText.Text = "v" + _config.Version;
@@ -1376,7 +1393,6 @@ namespace GiteaDesk
             _btnCancelInstall.IsEnabled = true;
             _btnCancelInstall.Opacity = 1.0;
 
-            SetStatusPill("安装中...", ColAmberSoft, ColAmberBorder, ColAmber, ColAmberText);
             SetInstallBarIndeterminate("正在获取官方最新版本信息...", "连接 dl.gitea.com ...");
 
             ThreadPool.QueueUserWorkItem(delegate
@@ -1394,13 +1410,9 @@ namespace GiteaDesk
                     Dispatcher.BeginInvoke(new Action(delegate
                     {
                         if (info.IsIndeterminate)
-                        {
                             SetInstallBarIndeterminate(info.StageText, "请稍候...");
-                        }
                         else
-                        {
                             SetInstallBarDeterminate(info.StageText, info.Percent, info.BytesReceived, info.TotalBytes, info.SpeedBytesPerSec);
-                        }
                     }));
                 }, out err);
 
@@ -1410,12 +1422,11 @@ namespace GiteaDesk
                     return;
                 }
 
-                // Refresh config & launch Gitea in background for initial web setup
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
                     _btnCancelInstall.IsEnabled = false;
                     _btnCancelInstall.Opacity = 0.5;
-                    SetInstallBarIndeterminate("下载完成，正在启动 Gitea 并准备初始化向导...", "v" + release.Version);
+                    SetInstallBarIndeterminate("下载完成，正在启动 Gitea 并打开向导...", "v" + release.Version);
                 }));
 
                 GiteaConfigInfo newCfg = GiteaConfigInfo.Load(_appDir);
@@ -1446,10 +1457,7 @@ namespace GiteaDesk
                         _lastSnapshot = snap;
                         ApplySnapshot(snap);
 
-                        if (started)
-                        {
-                            OpenHomePage();
-                        }
+                        if (started) OpenHomePage();
                         else if (!string.IsNullOrEmpty(err))
                         {
                             MessageBox.Show("Gitea 已下载完成，但自动启动时出现提示：\n" + err,
@@ -1481,8 +1489,6 @@ namespace GiteaDesk
                 _btnRefreshDetect.Opacity = 1.0;
                 _installProgressPanel.Visibility = Visibility.Collapsed;
 
-                SetStatusPill("未安装", ColGraySoft, ColBorder, ColGrayDot, ColTextSecondary);
-
                 if (!string.IsNullOrEmpty(message) && message != "已取消下载。")
                 {
                     _installErrorText.Text = message;
@@ -1498,12 +1504,12 @@ namespace GiteaDesk
             _installStatsText.Text = stats;
 
             double trackW = _installBarTrack.ActualWidth;
-            if (trackW < 20) trackW = 360;
+            if (trackW < 20) trackW = 340;
 
             if (!_installBarIndeterminateActive)
             {
                 _installBarIndeterminateActive = true;
-                _installBarFill.Width = Math.Max(60, trackW * 0.28);
+                _installBarFill.Width = Math.Max(56, trackW * 0.28);
                 DoubleAnimation anim = new DoubleAnimation(-_installBarFill.Width, trackW, TimeSpan.FromSeconds(1.15));
                 anim.RepeatBehavior = RepeatBehavior.Forever;
                 _installBarSlide.BeginAnimation(TranslateTransform.XProperty, anim);
@@ -1517,7 +1523,7 @@ namespace GiteaDesk
             _installPercentText.Text = percent.ToString("0") + "%";
 
             double trackW = _installBarTrack.ActualWidth;
-            if (trackW < 20) trackW = 360;
+            if (trackW < 20) trackW = 340;
             _installBarFill.Width = Math.Max(4, trackW * (Math.Max(0, Math.Min(100, percent)) / 100.0));
 
             double recMb = received / 1048576.0;
@@ -1538,15 +1544,15 @@ namespace GiteaDesk
 
         private void ApplySnapshot(GiteaStatusSnapshot snap)
         {
-            _valUrl.Text = _config.LocalUrl;
-            SetIconButtonContent(_btnOpenWeb, "打开首页 · localhost:" + _config.HttpPort, IconExternal, ColGreenHover);
+            _heroUrlText.Text = "localhost:" + _config.HttpPort;
+            SetFlatIconButtonContent(_btnOpenWeb, "打开首页 · :" + _config.HttpPort, IconExternal, ColTextPrimary);
             _menuOpenWeb.Text = "打开 Gitea 首页 (" + _config.LocalUrl + ")";
 
             if (!_config.ConfigExists)
             {
                 _uninitBannerText.Text = snap.IsRunning
-                    ? "尚未完成初次安装配置，请点击「打开 Gitea 首页」完成设置向导。"
-                    : "尚未完成初次安装配置，启动服务后打开首页即可完成设置向导。";
+                    ? "尚未完成初次安装配置，点击「打开首页」即可进入向导。"
+                    : "尚未完成初次安装配置，启动服务后打开首页即可完成设置。";
                 _uninitBanner.Visibility = Visibility.Visible;
             }
             else
@@ -1569,13 +1575,15 @@ namespace GiteaDesk
                 _forceTrayVisibleOnError = false;
                 _lastRunningState = true;
 
-                string pillLabel = snap.Mode == GiteaRunMode.Foreground ? "前台运行中" :
-                                   snap.Mode == GiteaRunMode.Background ? "后台运行中" : "运行中";
-                SetStatusPill(pillLabel, ColGreenSoft, ColGreenBorder, ColGreen, ColGreenHover);
+                string statusLabel = snap.Mode == GiteaRunMode.Foreground ? "前台运行中" :
+                                     snap.Mode == GiteaRunMode.Background ? "后台运行中" : "运行中";
+                _heroDot.Fill = new SolidColorBrush(ColGreenDot);
+                _heroStatusText.Text = statusLabel;
 
-                _valPid.Text = snap.Pid.ToString();
-                _valUptime.Text = FormatUptime(snap.Uptime);
-                _valMode.Text = snap.ModeLabel;
+                _heroStoppedBadge.Visibility = Visibility.Collapsed;
+                _heroRightRunning.Visibility = Visibility.Visible;
+                _heroPidUptimeText.Text = "PID " + snap.Pid + " · " + FormatUptime(snap.Uptime);
+                _heroModeBadgeText.Text = snap.ModeLabel;
 
                 _cpuHistory.Add(snap.CpuPercent);
                 if (_cpuHistory.Count > MaxHistoryPoints) _cpuHistory.RemoveAt(0);
@@ -1583,15 +1591,17 @@ namespace GiteaDesk
                 if (_memHistory.Count > MaxHistoryPoints) _memHistory.RemoveAt(0);
 
                 _cpuValueText.Text = snap.CpuPercent.ToString("0.0") + "%";
+                _cpuValueText.Foreground = new SolidColorBrush(ColTextPrimary);
                 SetStaticProgressBar(_cpuBarTrack, _cpuBarFill, snap.CpuPercent, 100.0);
 
                 _memValueText.Text = snap.WorkingSetMb.ToString("0.0") + " MB";
+                _memValueText.Foreground = new SolidColorBrush(ColTextPrimary);
                 double memMax = Math.Max(256.0, GetPeak(_memHistory) * 1.35);
                 SetStaticProgressBar(_memBarTrack, _memBarFill, snap.WorkingSetMb, memMax);
 
-                _chipPrivateMem.Text = snap.PrivateMemMb.ToString("0.0") + " MB";
-                _chipThreads.Text = snap.ThreadCount.ToString();
-                _chipHandles.Text = snap.HandleCount.ToString();
+                _perfMetaText.Text = string.Format("私有 {0:0.0} MB · 线程 {1} · 句柄 {2}",
+                    snap.PrivateMemMb, snap.ThreadCount, snap.HandleCount);
+                _perfMetaText.Foreground = new SolidColorBrush(ColTextMuted);
 
                 DrawSparkline(_cpuChartCanvas, _cpuHistory, Math.Max(10.0, GetPeak(_cpuHistory) * 1.25), ColGreen);
                 DrawSparkline(_memChartCanvas, _memHistory, memMax, ColBlue);
@@ -1599,24 +1609,27 @@ namespace GiteaDesk
                 bool inBg = snap.Mode == GiteaRunMode.Background;
                 bool inFg = snap.Mode == GiteaRunMode.Foreground;
 
-                UpdateButtonAppearance(_btnBackground, inBg ? "当前：后台" : "切换后台",
-                    inBg ? Colors.White : Colors.Transparent,
-                    inBg ? ColGreenHover : ColTextPrimary,
-                    inBg ? ColGreenBorder : Colors.Transparent,
-                    inBg ? Colors.White : Colors.White);
+                UpdateFlatButton(_btnBackground, inBg ? "当前 · 后台" : "切换后台",
+                    inBg ? ColSurface : Colors.Transparent,
+                    inBg ? ColGreenText : ColTextSecondary,
+                    inBg ? ColSurface : ColFillHover);
+                _btnBackground.FontWeight = inBg ? FontWeights.SemiBold : FontWeights.Medium;
                 _btnBackground.IsEnabled = !inBg;
-                _btnBackground.Opacity = 1.0;
 
-                UpdateButtonAppearance(_btnForeground, inFg ? "当前：前台" : "切换前台",
-                    inFg ? Colors.White : Colors.Transparent,
-                    inFg ? ColGreenHover : ColTextPrimary,
-                    inFg ? ColGreenBorder : Colors.Transparent,
-                    inFg ? Colors.White : Colors.White);
+                UpdateFlatButton(_btnForeground, inFg ? "当前 · 前台" : "切换前台",
+                    inFg ? ColSurface : Colors.Transparent,
+                    inFg ? ColGreenText : ColTextSecondary,
+                    inFg ? ColSurface : ColFillHover);
+                _btnForeground.FontWeight = inFg ? FontWeights.SemiBold : FontWeights.Medium;
                 _btnForeground.IsEnabled = !inFg;
-                _btnForeground.Opacity = 1.0;
 
+                _btnStop.Background = new SolidColorBrush(ColRedSoft);
+                _btnStop.Tag = new SolidColorBrush(ColRedHover);
+                _btnStop.Foreground = new SolidColorBrush(ColRed);
+                SetFlatIconButtonContent(_btnStop, "停止", IconStop, ColRed);
                 _btnStop.IsEnabled = true;
                 _btnStop.Opacity = 1.0;
+
                 _btnRestart.IsEnabled = true;
                 _btnRestart.Opacity = 1.0;
 
@@ -1634,38 +1647,43 @@ namespace GiteaDesk
                 bool wasRunning = _lastRunningState;
                 _lastRunningState = false;
 
-                SetStatusPill("未运行", ColGraySoft, ColBorder, ColGrayDot, ColTextSecondary);
-
-                _valPid.Text = "—";
-                _valUptime.Text = "—";
-                _valMode.Text = "—";
+                _heroDot.Fill = new SolidColorBrush(ColTextFaint);
+                _heroStatusText.Text = "未运行";
+                _heroRightRunning.Visibility = Visibility.Collapsed;
+                _heroStoppedBadge.Visibility = Visibility.Visible;
 
                 _cpuHistory.Clear();
                 _memHistory.Clear();
                 _cpuValueText.Text = "—";
+                _cpuValueText.Foreground = new SolidColorBrush(ColTextFaint);
                 SetStaticProgressBar(_cpuBarTrack, _cpuBarFill, 0, 100);
-                _cpuChartCanvas.Children.Clear();
+                DrawSparkline(_cpuChartCanvas, _cpuHistory, 10, ColGreen);
 
                 _memValueText.Text = "—";
+                _memValueText.Foreground = new SolidColorBrush(ColTextFaint);
                 SetStaticProgressBar(_memBarTrack, _memBarFill, 0, 100);
-                _memChartCanvas.Children.Clear();
+                DrawSparkline(_memChartCanvas, _memHistory, 100, ColBlue);
 
-                _chipPrivateMem.Text = "—";
-                _chipThreads.Text = "—";
-                _chipHandles.Text = "—";
+                _perfMetaText.Text = "暂无运行数据";
+                _perfMetaText.Foreground = new SolidColorBrush(ColTextFaint);
 
-                UpdateButtonAppearance(_btnBackground, "后台运行", ColGreen, Colors.White, ColGreen, ColGreenHover);
+                UpdateFlatButton(_btnBackground, "后台运行", ColGreen, Colors.White, ColGreenHover);
+                _btnBackground.FontWeight = FontWeights.Medium;
                 _btnBackground.IsEnabled = true;
-                _btnBackground.Opacity = 1.0;
 
-                UpdateButtonAppearance(_btnForeground, "前台运行", Colors.White, ColTextPrimary, ColBorder, Colors.White);
+                UpdateFlatButton(_btnForeground, "前台运行", Colors.Transparent, ColTextPrimary, ColFillHover);
+                _btnForeground.FontWeight = FontWeights.Medium;
                 _btnForeground.IsEnabled = true;
-                _btnForeground.Opacity = 1.0;
 
+                _btnStop.Background = new SolidColorBrush(ColFill);
+                _btnStop.Tag = new SolidColorBrush(ColFill);
+                _btnStop.Foreground = new SolidColorBrush(ColTextFaint);
+                SetFlatIconButtonContent(_btnStop, "停止", IconStop, ColTextFaint);
                 _btnStop.IsEnabled = false;
-                _btnStop.Opacity = 0.50;
+                _btnStop.Opacity = 0.72;
+
                 _btnRestart.IsEnabled = false;
-                _btnRestart.Opacity = 0.45;
+                _btnRestart.Opacity = 0.42;
 
                 _menuSwitchMode.Visible = false;
                 _menuStopService.Enabled = false;
@@ -1699,25 +1717,17 @@ namespace GiteaDesk
             fill.Width = Math.Max(ratio > 0 ? 4 : 0, w * ratio);
         }
 
-        private void SetStatusPill(string text, Color bg, Color border, Color dot, Color fg)
-        {
-            _statusPill.Background = new SolidColorBrush(bg);
-            _statusPill.BorderBrush = new SolidColorBrush(border);
-            _statusDot.Fill = new SolidColorBrush(dot);
-            _statusPillText.Text = text;
-            _statusPillText.Foreground = new SolidColorBrush(fg);
-        }
-
         private void SetBusyState(string statusText)
         {
             _isBusy = true;
-            SetStatusPill(statusText, ColAmberSoft, ColAmberBorder, ColAmber, ColAmberText);
+            _heroDot.Fill = new SolidColorBrush(ColAmberDot);
+            _heroStatusText.Text = statusText;
             _btnBackground.IsEnabled = false;
             _btnForeground.IsEnabled = false;
             _btnStop.IsEnabled = false;
             _btnRestart.IsEnabled = false;
             _btnStop.Opacity = 0.5;
-            _btnRestart.Opacity = 0.45;
+            _btnRestart.Opacity = 0.42;
             if (_notifyIcon.Visible)
             {
                 UpdateTrayIcon(TrayIconState.Starting);
@@ -1725,12 +1735,11 @@ namespace GiteaDesk
             }
         }
 
-        private void UpdateButtonAppearance(Button btn, string text, Color bg, Color fg, Color border, Color hoverBg)
+        private void UpdateFlatButton(Button btn, string text, Color bg, Color fg, Color hoverBg)
         {
             btn.Content = text;
             btn.Background = new SolidColorBrush(bg);
             btn.Foreground = new SolidColorBrush(fg);
-            btn.BorderBrush = new SolidColorBrush(border);
             btn.Tag = new SolidColorBrush(hoverBg);
         }
 
@@ -1750,14 +1759,12 @@ namespace GiteaDesk
             double h = canvas.ActualHeight;
             if (w < 10 || h < 8) return;
 
-            // Subtle baseline rule
-            Line baseline = new Line
+            canvas.Children.Add(new Line
             {
                 X1 = 0, Y1 = h - 1, X2 = w, Y2 = h - 1,
-                Stroke = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
+                Stroke = new SolidColorBrush(ColHairline),
                 StrokeThickness = 1
-            };
-            canvas.Children.Add(baseline);
+            });
 
             if (values.Count < 2) return;
             if (maxVal <= 0) maxVal = 1;
@@ -1779,30 +1786,25 @@ namespace GiteaDesk
             }
             fillPts.Add(new Point((startIdx + values.Count - 1) * stepX, h - 1));
 
-            Polygon area = new Polygon
+            canvas.Children.Add(new Polygon
             {
                 Points = fillPts,
-                Fill = new SolidColorBrush(Color.FromArgb(34, strokeColor.R, strokeColor.G, strokeColor.B))
-            };
-            canvas.Children.Add(area);
-
-            Polyline line = new Polyline
+                Fill = new SolidColorBrush(Color.FromArgb(26, strokeColor.R, strokeColor.G, strokeColor.B))
+            });
+            canvas.Children.Add(new Polyline
             {
                 Points = linePts,
                 Stroke = new SolidColorBrush(strokeColor),
-                StrokeThickness = 1.7,
+                StrokeThickness = 1.6,
                 StrokeLineJoin = PenLineJoin.Round
-            };
-            canvas.Children.Add(line);
+            });
         }
 
         private double GetPeak(List<double> values)
         {
             double peak = 0;
             for (int i = 0; i < values.Count; i++)
-            {
                 if (values[i] > peak) peak = values[i];
-            }
             return peak;
         }
 
@@ -1942,13 +1944,9 @@ namespace GiteaDesk
         private void ExitAndStopService()
         {
             if (_lastSnapshot != null && _lastSnapshot.IsRunning)
-            {
                 StopGiteaAsync(true);
-            }
             else
-            {
                 ExitAppCleanly();
-            }
         }
 
         private void OpenHomePage()
@@ -2056,8 +2054,5 @@ namespace GiteaDesk
 
         [DllImport("gdi32.dll")]
         private static extern bool DeleteObject(IntPtr hObject);
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
     }
 }
