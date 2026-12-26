@@ -9,6 +9,9 @@ using System.Threading;
 
 namespace GiteaDesk
 {
+    /// <summary>
+    /// 最新官方版本元信息。
+    /// </summary>
     public class GiteaReleaseInfo
     {
         public string Version { get; set; }
@@ -27,6 +30,9 @@ namespace GiteaDesk
         public double SpeedBytesPerSec { get; set; }
     }
 
+    /// <summary>
+    /// 一键下载安装器：优先查询官方 dl.gitea.com（GitHub API 备用），流式下载并校验 SHA256。
+    /// </summary>
     public class GiteaInstaller
     {
         private volatile bool _cancelRequested = false;

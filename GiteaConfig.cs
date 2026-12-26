@@ -7,6 +7,9 @@ using Microsoft.Win32;
 
 namespace GiteaDesk
 {
+    /// <summary>
+    /// Gitea 安装信息、app.ini 解析、手动路径校验与轻量级非递归发现。
+    /// </summary>
     public class GiteaConfigInfo
     {
         public string AppDir { get; set; }
@@ -203,8 +206,7 @@ namespace GiteaDesk
         }
 
         /// <summary>
-        /// Fast, safe, non-recursive detection (<5 ms): checks running processes,
-        /// Windows 'gitea' service registry ImagePath, and PATH entries only.
+        /// 快速非递归发现（毫秒级，避免全盘扫描）：仅检查运行中进程、名为 gitea 的系统服务与 PATH。
         /// </summary>
         public static string QuickDetectInstalledExe(string selfExePath)
         {

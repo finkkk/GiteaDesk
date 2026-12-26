@@ -15,6 +15,9 @@ namespace GiteaDesk
         Stopped
     }
 
+    /// <summary>
+    /// 使用 GDI+ 动态绘制 GiteaDesk 状态图标，并打包多尺寸 PNG 压缩的 Windows ICO 文件。
+    /// </summary>
     public static class IconHelper
     {
         [DllImport("user32.dll", SetLastError = true)]

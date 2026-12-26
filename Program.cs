@@ -5,6 +5,9 @@ using System.Windows;
 
 namespace GiteaDesk
 {
+    /// <summary>
+    /// 程序入口：处理构建期图标导出、单实例互斥唤起与开机自启参数。
+    /// </summary>
     public static class Program
     {
         private const string MutexName = @"Local\GiteaDesk_SingleInstance_Mutex";
@@ -13,7 +16,7 @@ namespace GiteaDesk
         [STAThread]
         public static void Main(string[] args)
         {
-            // Build-time helper mode to export multi-size app.ico
+            // 构建脚本调用的辅助参数，用于导出多尺寸 app.ico
             if (args.Length == 2 && args[0] == "--gen-icon")
             {
                 IconHelper.SaveMultiSizeIco(args[1], TrayIconState.Running);

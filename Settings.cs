@@ -5,6 +5,9 @@ using Microsoft.Win32;
 
 namespace GiteaDesk
 {
+    /// <summary>
+    /// 应用设置存储（HKCU\Software\GiteaDesk），支持从旧版 GiteaDesk.config 无感迁移及开机自启注册。
+    /// </summary>
     public class AppSettings
     {
         private const string SettingsKeyPath = @"Software\GiteaDesk";

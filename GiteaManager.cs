@@ -11,6 +11,9 @@ using System.Threading;
 
 namespace GiteaDesk
 {
+    /// <summary>
+    /// Gitea 运行模式。
+    /// </summary>
     public enum GiteaRunMode
     {
         Unknown,
@@ -33,6 +36,9 @@ namespace GiteaDesk
         public string ModeLabel { get; set; }
     }
 
+    /// <summary>
+    /// 进程管理器：负责 Gitea 进程识别、前后台启停、外部启动模式推断及 CPU/内存采样。
+    /// </summary>
     public class GiteaManager
     {
         private string _appDir;
@@ -220,7 +226,7 @@ namespace GiteaDesk
 
             if (mode == GiteaRunMode.Background)
             {
-                // Do not redirect stdout/stderr so Gitea stays fully independent if console exits.
+                // 不重定向 stdout/stderr，避免退出 GiteaDesk 后 Gitea 写入日志触发管道断开
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
                 psi.WindowStyle = ProcessWindowStyle.Hidden;

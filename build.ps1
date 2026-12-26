@@ -27,6 +27,8 @@ $sources = @(
     "$projDir\GiteaConfig.cs",
     "$projDir\GiteaInstaller.cs",
     "$projDir\GiteaManager.cs",
+    "$projDir\UiTheme.cs",
+    "$projDir\TrayController.cs",
     "$projDir\MainWindow.cs",
     "$projDir\Program.cs"
 )
