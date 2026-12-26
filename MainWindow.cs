@@ -111,7 +111,7 @@ namespace GiteaDesk
         // Control bar
         private Button _btnBackground;
         private Button _btnForeground;
-        private Button _btnStop;
+        private Button _btnStartStop;
         private Button _btnOpenWeb;
         private Button _btnRestart;
         private Button _btnOpenDir;
@@ -167,6 +167,7 @@ namespace GiteaDesk
         private const string IconRefresh = "M12.8,8 A4.8,4.8 0 1 1 11.3,4.4 M12.8,2.2 L12.8,5.2 L9.8,5.2";
         private const string IconDownload = "M8,2.5 L8,10.2 M4.8,7.2 L8,10.4 L11.2,7.2 M2.8,13 L13.2,13";
         private const string IconStop = "M4.8,4.8 L11.2,4.8 L11.2,11.2 L4.8,11.2 Z";
+        private const string IconPlay = "M5.2,3.6 L12.4,8 L5.2,12.4 Z";
         private const string IconMin = "M3.5,8 L12.5,8";
         private const string IconClose = "M4,4 L12,12 M12,4 L4,12";
         private const string IconLinkMini = "M6.5,3.5 L12.5,3.5 L12.5,9.5 M4,12 L12.5,3.5";
@@ -974,8 +975,8 @@ namespace GiteaDesk
 
             Grid topRow = new Grid();
             topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(9, GridUnitType.Pixel) });
-            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84, GridUnitType.Pixel) });
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10, GridUnitType.Pixel) });
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(98, GridUnitType.Pixel) });
 
             Border segTrack = new Border
             {
@@ -988,15 +989,17 @@ namespace GiteaDesk
             segGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Pixel) });
             segGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            _btnBackground = CreateFlatButton("后台运行", ColGreen, Colors.White, ColGreenHover, 34, 7.5);
-            _btnBackground.FontWeight = FontWeights.Medium;
-            _btnBackground.Click += delegate { StartOrSwitchAsync(GiteaRunMode.Background); };
+            _btnBackground = CreateFlatButton("后台模式", ColSurface, ColTextPrimary, ColSurface, 34, 7.5);
+            _btnBackground.FontWeight = FontWeights.SemiBold;
+            _btnBackground.ToolTip = "仅选择并记住运行模式，点击右侧「启动」后生效";
+            _btnBackground.Click += delegate { SelectPreferredMode(GiteaRunMode.Background); };
             Grid.SetColumn(_btnBackground, 0);
             segGrid.Children.Add(_btnBackground);
 
-            _btnForeground = CreateFlatButton("前台运行", Colors.Transparent, ColTextSecondary, ColFillHover, 34, 7.5);
+            _btnForeground = CreateFlatButton("前台模式", Colors.Transparent, ColTextMuted, ColFillHover, 34, 7.5);
             _btnForeground.FontWeight = FontWeights.Medium;
-            _btnForeground.Click += delegate { StartOrSwitchAsync(GiteaRunMode.Foreground); };
+            _btnForeground.ToolTip = "仅选择并记住运行模式，点击右侧「启动」后生效";
+            _btnForeground.Click += delegate { SelectPreferredMode(GiteaRunMode.Foreground); };
             Grid.SetColumn(_btnForeground, 2);
             segGrid.Children.Add(_btnForeground);
 
@@ -1004,12 +1007,13 @@ namespace GiteaDesk
             Grid.SetColumn(segTrack, 0);
             topRow.Children.Add(segTrack);
 
-            _btnStop = CreateFlatIconButton("停止", IconStop, ColFill, ColTextFaint, ColRedHover, 40, 10, 12.5, FontWeights.Medium);
-            _btnStop.Click += delegate { StopGiteaAsync(false); };
-            Grid.SetColumn(_btnStop, 2);
-            topRow.Children.Add(_btnStop);
+            _btnStartStop = CreateFlatIconButton("启动", IconPlay, ColGreen, Colors.White, ColGreenHover, 40, 10, 12.5, FontWeights.SemiBold);
+            _btnStartStop.Click += delegate { OnStartStopClicked(); };
+            Grid.SetColumn(_btnStartStop, 2);
+            topRow.Children.Add(_btnStartStop);
 
             section.Children.Add(topRow);
+            RefreshModeSelectorUi();
 
             Grid quickRow = new Grid { Margin = new Thickness(0, 10, 0, 0) };
             quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1220,7 +1224,7 @@ namespace GiteaDesk
 
         private CheckBox CreateToggleSwitch()
         {
-            CheckBox cb = new CheckBox { Cursor = Cursors.Hand, Width = 38, Height = 20 };
+            CheckBox cb = new CheckBox { Cursor = Cursors.Hand, Width = 38, Height = 20, FocusVisualStyle = null };
 
             ControlTemplate tpl = new ControlTemplate(typeof(CheckBox));
             FrameworkElementFactory track = new FrameworkElementFactory(typeof(Border), "track");
@@ -1261,6 +1265,7 @@ namespace GiteaDesk
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
+                FocusVisualStyle = null,
                 VerticalAlignment = VerticalAlignment.Center
             };
             ControlTemplate tpl = new ControlTemplate(typeof(Button));
@@ -1282,6 +1287,7 @@ namespace GiteaDesk
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
+                FocusVisualStyle = null,
                 ToolTip = tooltip,
                 Content = CreateVectorIcon(iconPathData, fg, 11.5, 1.55)
             };
@@ -1321,6 +1327,7 @@ namespace GiteaDesk
                 Background = new SolidColorBrush(bg),
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
+                FocusVisualStyle = null,
                 Tag = new SolidColorBrush(hoverBg)
             };
             ApplyFlatButtonTemplate(btn, cornerRadius);
@@ -1339,6 +1346,7 @@ namespace GiteaDesk
                 Background = new SolidColorBrush(bg),
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
+                FocusVisualStyle = null,
                 Tag = new SolidColorBrush(hoverBg)
             };
             SetFlatIconButtonContent(btn, text, iconPathData, fg);
@@ -1974,29 +1982,15 @@ namespace GiteaDesk
                 DrawSparkline(_cpuChartCanvas, _cpuHistory, Math.Max(10.0, GetPeak(_cpuHistory) * 1.25), ColGreen);
                 DrawSparkline(_memChartCanvas, _memHistory, memMax, ColBlue);
 
-                bool inBg = snap.Mode == GiteaRunMode.Background;
                 bool inFg = snap.Mode == GiteaRunMode.Foreground;
+                RefreshModeSelectorUi();
 
-                UpdateFlatButton(_btnBackground, inBg ? "当前 · 后台" : "切换后台",
-                    inBg ? ColSurface : Colors.Transparent,
-                    inBg ? ColGreenText : ColTextSecondary,
-                    inBg ? ColSurface : ColFillHover);
-                _btnBackground.FontWeight = inBg ? FontWeights.SemiBold : FontWeights.Medium;
-                _btnBackground.IsEnabled = !inBg;
-
-                UpdateFlatButton(_btnForeground, inFg ? "当前 · 前台" : "切换前台",
-                    inFg ? ColSurface : Colors.Transparent,
-                    inFg ? ColGreenText : ColTextSecondary,
-                    inFg ? ColSurface : ColFillHover);
-                _btnForeground.FontWeight = inFg ? FontWeights.SemiBold : FontWeights.Medium;
-                _btnForeground.IsEnabled = !inFg;
-
-                _btnStop.Background = new SolidColorBrush(ColRedSoft);
-                _btnStop.Tag = new SolidColorBrush(ColRedHover);
-                _btnStop.Foreground = new SolidColorBrush(ColRed);
-                SetFlatIconButtonContent(_btnStop, "停止", IconStop, ColRed);
-                _btnStop.IsEnabled = true;
-                _btnStop.Opacity = 1.0;
+                _btnStartStop.Background = new SolidColorBrush(ColRedSoft);
+                _btnStartStop.Tag = new SolidColorBrush(ColRedHover);
+                _btnStartStop.Foreground = new SolidColorBrush(ColRed);
+                SetFlatIconButtonContent(_btnStartStop, "停止", IconStop, ColRed);
+                _btnStartStop.IsEnabled = true;
+                _btnStartStop.Opacity = 1.0;
 
                 _btnRestart.IsEnabled = true;
                 _btnRestart.Opacity = 1.0;
@@ -2035,20 +2029,14 @@ namespace GiteaDesk
                 _perfMetaText.Text = "暂无运行数据";
                 _perfMetaText.Foreground = new SolidColorBrush(ColTextFaint);
 
-                UpdateFlatButton(_btnBackground, "后台运行", ColGreen, Colors.White, ColGreenHover);
-                _btnBackground.FontWeight = FontWeights.Medium;
-                _btnBackground.IsEnabled = true;
+                RefreshModeSelectorUi();
 
-                UpdateFlatButton(_btnForeground, "前台运行", Colors.Transparent, ColTextPrimary, ColFillHover);
-                _btnForeground.FontWeight = FontWeights.Medium;
-                _btnForeground.IsEnabled = true;
-
-                _btnStop.Background = new SolidColorBrush(ColFill);
-                _btnStop.Tag = new SolidColorBrush(ColFill);
-                _btnStop.Foreground = new SolidColorBrush(ColTextFaint);
-                SetFlatIconButtonContent(_btnStop, "停止", IconStop, ColTextFaint);
-                _btnStop.IsEnabled = false;
-                _btnStop.Opacity = 0.72;
+                _btnStartStop.Background = new SolidColorBrush(ColGreen);
+                _btnStartStop.Tag = new SolidColorBrush(ColGreenHover);
+                _btnStartStop.Foreground = new SolidColorBrush(Colors.White);
+                SetFlatIconButtonContent(_btnStartStop, "启动", IconPlay, Colors.White);
+                _btnStartStop.IsEnabled = true;
+                _btnStartStop.Opacity = 1.0;
 
                 _btnRestart.IsEnabled = false;
                 _btnRestart.Opacity = 0.42;
@@ -2092,14 +2080,77 @@ namespace GiteaDesk
             _heroStatusText.Text = statusText;
             _btnBackground.IsEnabled = false;
             _btnForeground.IsEnabled = false;
-            _btnStop.IsEnabled = false;
+            _btnStartStop.IsEnabled = false;
             _btnRestart.IsEnabled = false;
-            _btnStop.Opacity = 0.5;
+            _btnStartStop.Opacity = 0.55;
             _btnRestart.Opacity = 0.42;
             if (_notifyIcon.Visible)
             {
                 UpdateTrayIcon(TrayIconState.Starting);
                 _notifyIcon.Text = SafeTruncate("Gitea " + statusText, 60);
+            }
+        }
+
+        private GiteaRunMode GetPreferredRunMode()
+        {
+            return string.Equals(_settings.PreferredMode, "foreground", StringComparison.OrdinalIgnoreCase)
+                ? GiteaRunMode.Foreground
+                : GiteaRunMode.Background;
+        }
+
+        private void SelectPreferredMode(GiteaRunMode mode)
+        {
+            if (_isBusy) return;
+            _settings.PreferredMode = (mode == GiteaRunMode.Foreground) ? "foreground" : "background";
+            try { _settings.Save(_selfDir); } catch { }
+            RefreshModeSelectorUi();
+        }
+
+        private void RefreshModeSelectorUi()
+        {
+            if (_btnBackground == null || _btnForeground == null) return;
+            bool bgSelected = GetPreferredRunMode() == GiteaRunMode.Background;
+
+            UpdateFlatButton(_btnBackground, "后台模式",
+                bgSelected ? ColSurface : Colors.Transparent,
+                bgSelected ? ColTextPrimary : ColTextMuted,
+                bgSelected ? ColSurface : ColFillHover);
+            _btnBackground.FontWeight = bgSelected ? FontWeights.SemiBold : FontWeights.Medium;
+            _btnBackground.BorderThickness = new Thickness(bgSelected ? 1 : 0);
+            _btnBackground.BorderBrush = new SolidColorBrush(bgSelected ? ColBorder : Colors.Transparent);
+            _btnBackground.IsEnabled = true;
+
+            UpdateFlatButton(_btnForeground, "前台模式",
+                !bgSelected ? ColSurface : Colors.Transparent,
+                !bgSelected ? ColTextPrimary : ColTextMuted,
+                !bgSelected ? ColSurface : ColFillHover);
+            _btnForeground.FontWeight = !bgSelected ? FontWeights.SemiBold : FontWeights.Medium;
+            _btnForeground.BorderThickness = new Thickness(!bgSelected ? 1 : 0);
+            _btnForeground.BorderBrush = new SolidColorBrush(!bgSelected ? ColBorder : Colors.Transparent);
+            _btnForeground.IsEnabled = true;
+
+            // Hint on restart button if running mode differs from newly selected mode
+            if (_btnRestart != null && _lastSnapshot != null && _lastSnapshot.IsRunning &&
+                _lastSnapshot.Mode != GiteaRunMode.Unknown && _lastSnapshot.Mode != GetPreferredRunMode())
+            {
+                _btnRestart.ToolTip = "重启并应用新选择的" + (bgSelected ? "后台模式" : "前台模式");
+            }
+            else if (_btnRestart != null)
+            {
+                _btnRestart.ToolTip = "按当前选定模式重启 Gitea";
+            }
+        }
+
+        private void OnStartStopClicked()
+        {
+            if (_isBusy) return;
+            if (_lastSnapshot != null && _lastSnapshot.IsRunning)
+            {
+                StopGiteaAsync(false);
+            }
+            else
+            {
+                StartOrSwitchAsync(GetPreferredRunMode(), false);
             }
         }
 
@@ -2197,10 +2248,7 @@ namespace GiteaDesk
         private void RestartCurrentModeAsync()
         {
             if (_lastSnapshot == null || !_lastSnapshot.IsRunning) return;
-            GiteaRunMode mode = _lastSnapshot.Mode == GiteaRunMode.Foreground
-                ? GiteaRunMode.Foreground
-                : GiteaRunMode.Background;
-            StartOrSwitchAsync(mode, false);
+            StartOrSwitchAsync(GetPreferredRunMode(), false);
         }
 
         private void StartOrSwitchAsync(GiteaRunMode targetMode, bool silentBalloonOnFail)
