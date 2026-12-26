@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -22,7 +23,7 @@ namespace GiteaDesk
 {
     public class MainWindow : Window
     {
-        private readonly string _appDir;
+        private readonly string _selfDir;
         private readonly string _selfExePath;
         private readonly bool _isAutoStart;
         private readonly AppSettings _settings;
@@ -42,6 +43,7 @@ namespace GiteaDesk
         private bool _suppressSettingEvents = false;
         private bool _lastRunningState = false;
         private bool _forceTrayVisibleOnError = false;
+        private bool _inManualRelinkMode = false;
         private bool? _uiShowingInstalled = null;
         private int _configReloadTick = 0;
         private GiteaStatusSnapshot _lastSnapshot = new GiteaStatusSnapshot();
@@ -62,10 +64,19 @@ namespace GiteaDesk
         private Border _versionChip;
         private TextBlock _versionChipText;
         private TextBlock _subtitleText;
+        private Button _btnChangePath;
 
-        // Install view (shown ONLY when Gitea is NOT installed)
+        // Setup / Uninstalled view (shown when Gitea not found OR user clicks 更改)
         private StackPanel _installSection;
-        private TextBlock _installDesc;
+        private TextBlock _setupTitle;
+        private TextBlock _setupDesc;
+        private TextBox _txtManualPath;
+        private TextBlock _manualPathPlaceholder;
+        private TextBlock _manualPathHint;
+        private Button _btnBrowseExe;
+        private Button _btnCheckPath;
+        private TextBox _txtInstallDir;
+        private Button _btnBrowseInstallDir;
         private Button _btnInstallGitea;
         private StackPanel _installProgressPanel;
         private TextBlock _installStageText;
@@ -78,9 +89,9 @@ namespace GiteaDesk
         private Button _btnCancelInstall;
         private Border _installErrorBanner;
         private TextBlock _installErrorText;
-        private Button _btnRefreshDetect;
+        private Button _btnCancelRelink;
 
-        // Installed sections (ALL collapsed when NOT installed)
+        // Installed sections (ALL collapsed when not linked/installed)
         private StackPanel _installedSections;
 
         // Hero status controls
@@ -150,7 +161,7 @@ namespace GiteaDesk
         private static readonly Color ColRedSoft = Color.FromRgb(254, 242, 242);
         private static readonly Color ColRedHover = Color.FromRgb(254, 226, 226);
 
-        // Ultra-clean 16x16 SVG-style vector icons
+        // Minimalist 16x16 vector icons
         private const string IconExternal = "M7,3.5 L3.5,3.5 L3.5,12.5 L12.5,12.5 L12.5,9 M9.5,3.5 L12.5,3.5 L12.5,6.5 M7.2,8.8 L12.5,3.5";
         private const string IconFolder = "M2.2,4.2 L6,4.2 L7.4,5.6 L13.8,5.6 L13.8,12.2 L2.2,12.2 Z";
         private const string IconRefresh = "M12.8,8 A4.8,4.8 0 1 1 11.3,4.4 M12.8,2.2 L12.8,5.2 L9.8,5.2";
@@ -160,15 +171,19 @@ namespace GiteaDesk
         private const string IconClose = "M4,4 L12,12 M12,4 L4,12";
         private const string IconLinkMini = "M6.5,3.5 L12.5,3.5 L12.5,9.5 M4,12 L12.5,3.5";
 
-        public MainWindow(string appDir, string selfExePath, bool isAutoStart)
+        public MainWindow(string selfDir, string selfExePath, bool isAutoStart)
         {
-            _appDir = appDir;
+            _selfDir = selfDir;
             _selfExePath = selfExePath;
             _isAutoStart = isAutoStart;
-            _settings = AppSettings.Load(_appDir);
-            _config = GiteaConfigInfo.Load(_appDir);
-            _manager = new GiteaManager(_appDir, _selfExePath);
+            _settings = AppSettings.Load(_selfDir);
             _installer = new GiteaInstaller();
+            _config = ResolveInitialConfig(true);
+            _manager = new GiteaManager(_config.AppDir, _selfExePath);
+            if (_config.IsInstalled)
+            {
+                _manager.UpdateTarget(_config.AppDir, _config.ExePath);
+            }
 
             InitWindowProperties();
             InitTrayIcon();
@@ -183,10 +198,74 @@ namespace GiteaDesk
             _timer.Tick += Timer_Tick;
         }
 
+        /// <summary>
+        /// Resolution order (all fast, safe, non-recursive):
+        /// 1. Saved path in GiteaDesk.config (GiteaExePath / GiteaDir)
+        /// 2. Same directory as GiteaDesk.exe
+        /// 3. Optional lightweight probe (running gitea*.exe, Windows service 'gitea', PATH)
+        /// </summary>
+        private GiteaConfigInfo ResolveInitialConfig(bool allowQuickProbe)
+        {
+            // 1. Saved user-linked path
+            if (!string.IsNullOrEmpty(_settings.GiteaExePath) || !string.IsNullOrEmpty(_settings.GiteaDir))
+            {
+                GiteaConfigInfo savedCfg = GiteaConfigInfo.Load(_settings.GiteaDir, _settings.GiteaExePath);
+                if (savedCfg.IsInstalled)
+                {
+                    if (!string.Equals(_settings.GiteaExePath, savedCfg.ExePath, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(_settings.GiteaDir, savedCfg.AppDir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        PersistLinkedGitea(savedCfg.AppDir, savedCfg.ExePath);
+                    }
+                    return savedCfg;
+                }
+            }
+
+            // 2. Same directory as GiteaDesk.exe
+            GiteaConfigInfo localCfg = GiteaConfigInfo.Load(_selfDir);
+            if (localCfg.IsInstalled)
+            {
+                return localCfg;
+            }
+
+            // 3. Lightweight non-recursive probe
+            if (allowQuickProbe)
+            {
+                string detectedExe = GiteaConfigInfo.QuickDetectInstalledExe(_selfExePath);
+                if (!string.IsNullOrEmpty(detectedExe) && File.Exists(detectedExe))
+                {
+                    string detectedDir = System.IO.Path.GetDirectoryName(detectedExe);
+                    GiteaConfigInfo probedCfg = GiteaConfigInfo.Load(detectedDir, detectedExe);
+                    if (probedCfg.IsInstalled)
+                    {
+                        PersistLinkedGitea(probedCfg.AppDir, probedCfg.ExePath);
+                        return probedCfg;
+                    }
+                }
+            }
+
+            // Not found anywhere fast
+            string fallbackDir = !string.IsNullOrEmpty(_settings.GiteaDir) ? _settings.GiteaDir : _selfDir;
+            GiteaConfigInfo emptyCfg = GiteaConfigInfo.Load(fallbackDir);
+            emptyCfg.IsInstalled = false;
+            return emptyCfg;
+        }
+
+        private void PersistLinkedGitea(string giteaDir, string giteaExePath)
+        {
+            _settings.GiteaDir = giteaDir ?? "";
+            _settings.GiteaExePath = giteaExePath ?? "";
+            try
+            {
+                _settings.Save(_selfDir);
+            }
+            catch { }
+        }
+
         private void InitWindowProperties()
         {
             Title = "GiteaDesk";
-            Width = 468; // includes 14px soft shadow margin on left & right (440px panel)
+            Width = 472; // 444px flat panel + 14px shadow margin on each side
             SizeToContent = SizeToContent.Height;
             ResizeMode = ResizeMode.NoResize;
             WindowStyle = WindowStyle.None;
@@ -260,10 +339,8 @@ namespace GiteaDesk
 
         private void BuildUi()
         {
-            // Transparent outer container reserving space for a crisp floating shadow (zero Win32 border!)
             Grid outer = new Grid { Margin = new Thickness(14) };
 
-            // Separate sibling shadow layer so inner rounded surface stays razor-sharp
             Border shadowLayer = new Border
             {
                 Background = new SolidColorBrush(ColSurface),
@@ -278,7 +355,6 @@ namespace GiteaDesk
             };
             outer.Children.Add(shadowLayer);
 
-            // Main flat floating panel
             Border shell = new Border
             {
                 Background = new SolidColorBrush(ColSurface),
@@ -291,7 +367,7 @@ namespace GiteaDesk
             mainStack.Children.Add(BuildTitleBar());
             mainStack.Children.Add(CreateHairline());
 
-            _installSection = BuildInstallSection();
+            _installSection = BuildSetupSection();
             mainStack.Children.Add(_installSection);
 
             _installedSections = new StackPanel();
@@ -366,25 +442,40 @@ namespace GiteaDesk
             nameRow.Children.Add(_versionChip);
             titleStack.Children.Add(nameRow);
 
+            Grid subRow = new Grid { Margin = new Thickness(0, 1, 0, 0) };
+            subRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            subRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            subRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
             _subtitleText = new TextBlock
             {
-                Text = _appDir,
+                Text = _selfDir,
                 FontSize = 10.5,
                 Foreground = new SolidColorBrush(ColTextMuted),
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 1, 0, 0)
+                MaxWidth = 250,
+                VerticalAlignment = VerticalAlignment.Center
             };
-            titleStack.Children.Add(_subtitleText);
+            Grid.SetColumn(_subtitleText, 0);
+            subRow.Children.Add(_subtitleText);
+
+            _btnChangePath = CreateTextLinkButton("· 更改", ColTextFaint, ColTextPrimary);
+            _btnChangePath.Margin = new Thickness(5, 0, 0, 0);
+            _btnChangePath.ToolTip = "更换已关联的 Gitea 路径";
+            _btnChangePath.Visibility = Visibility.Collapsed;
+            _btnChangePath.Click += delegate { EnterManualRelinkMode(); };
+            Grid.SetColumn(_btnChangePath, 1);
+            subRow.Children.Add(_btnChangePath);
+
+            titleStack.Children.Add(subRow);
             Grid.SetColumn(titleStack, 1);
             bar.Children.Add(titleStack);
 
-            // Minimalist flat window controls (- and x)
             StackPanel winBtns = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
-
             Button btnMin = CreateWindowChromeButton(IconMin, ColTextMuted, ColTextPrimary, ColFill, "最小化");
             btnMin.Margin = new Thickness(0, 0, 2, 0);
             btnMin.Click += delegate { this.WindowState = WindowState.Minimized; };
@@ -406,6 +497,329 @@ namespace GiteaDesk
             {
                 try { this.DragMove(); } catch { }
             }
+        }
+
+        private StackPanel BuildSetupSection()
+        {
+            StackPanel section = new StackPanel
+            {
+                Margin = new Thickness(20, 20, 20, 18),
+                Visibility = Visibility.Collapsed
+            };
+
+            // Compact flat emblem + headline
+            StackPanel heroHeader = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 16) };
+            Border badge = new Border
+            {
+                Width = 52,
+                Height = 52,
+                CornerRadius = new CornerRadius(15),
+                Background = new SolidColorBrush(ColGreenSoft),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 11)
+            };
+            Image heroImg = new Image
+            {
+                Width = 34,
+                Height = 34,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            RenderOptions.SetBitmapScalingMode(heroImg, BitmapScalingMode.HighQuality);
+            try { heroImg.Source = CreateBitmapSourceFromLogo(112, TrayIconState.Running); } catch { }
+            badge.Child = heroImg;
+            heroHeader.Children.Add(badge);
+
+            _setupTitle = new TextBlock
+            {
+                Text = "未检测到 Gitea",
+                FontSize = 18,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(ColTextPrimary),
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            heroHeader.Children.Add(_setupTitle);
+
+            _setupDesc = new TextBlock
+            {
+                Text = "可手动关联已有路径，或指定目录一键下载安装最新版。",
+                FontSize = 12,
+                Foreground = new SolidColorBrush(ColTextMuted),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            heroHeader.Children.Add(_setupDesc);
+            section.Children.Add(heroHeader);
+
+            // Option 1: Already installed -> manually specify path
+            Border manualBlock = new Border
+            {
+                Background = new SolidColorBrush(ColFillSubtle),
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(14, 12, 14, 12),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            StackPanel manualStack = new StackPanel();
+            manualStack.Children.Add(new TextBlock
+            {
+                Text = "已有 Gitea？指定路径",
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(ColTextPrimary),
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+
+            Grid manualRow = new Grid();
+            manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6, GridUnitType.Pixel) });
+            manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52, GridUnitType.Pixel) });
+            manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6, GridUnitType.Pixel) });
+            manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52, GridUnitType.Pixel) });
+
+            Grid inputWrap = CreateFlatTextBox("粘贴目录或 gitea.exe 路径", out _txtManualPath, out _manualPathPlaceholder);
+            _txtManualPath.KeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter) ApplyManualPathCheck();
+            };
+            Grid.SetColumn(inputWrap, 0);
+            manualRow.Children.Add(inputWrap);
+
+            _btnBrowseExe = CreateFlatButton("浏览", ColSurface, ColTextSecondary, ColFillHover, 32, 7);
+            _btnBrowseExe.FontSize = 11.5;
+            _btnBrowseExe.BorderThickness = new Thickness(1);
+            _btnBrowseExe.BorderBrush = new SolidColorBrush(ColBorder);
+            _btnBrowseExe.Click += delegate { BrowseExistingGiteaExe(); };
+            Grid.SetColumn(_btnBrowseExe, 2);
+            manualRow.Children.Add(_btnBrowseExe);
+
+            _btnCheckPath = CreateFlatButton("检测", ColTextPrimary, Colors.White, Color.FromRgb(48, 48, 54), 32, 7);
+            _btnCheckPath.FontSize = 11.5;
+            _btnCheckPath.FontWeight = FontWeights.Medium;
+            _btnCheckPath.Click += delegate { ApplyManualPathCheck(); };
+            Grid.SetColumn(_btnCheckPath, 4);
+            manualRow.Children.Add(_btnCheckPath);
+
+            manualStack.Children.Add(manualRow);
+
+            _manualPathHint = new TextBlock
+            {
+                FontSize = 11,
+                Foreground = new SolidColorBrush(ColRed),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(1, 7, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            manualStack.Children.Add(_manualPathHint);
+
+            manualBlock.Child = manualStack;
+            section.Children.Add(manualBlock);
+
+            // Option 2: Not installed -> pick target install dir & one-click install
+            Border installBlock = new Border
+            {
+                Background = new SolidColorBrush(ColFillSubtle),
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(14, 12, 14, 12)
+            };
+            StackPanel installStack = new StackPanel();
+            installStack.Children.Add(new TextBlock
+            {
+                Text = "尚未安装？一键下载安装",
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(ColTextPrimary),
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+
+            Grid dirRow = new Grid { Margin = new Thickness(0, 0, 0, 9) };
+            dirRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            dirRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6, GridUnitType.Pixel) });
+            dirRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72, GridUnitType.Pixel) });
+
+            TextBlock unusedPlaceholder;
+            Grid installDirWrap = CreateFlatTextBox("选择安装目录", out _txtInstallDir, out unusedPlaceholder);
+            _txtInstallDir.Text = GetSuggestedInstallDir();
+            Grid.SetColumn(installDirWrap, 0);
+            dirRow.Children.Add(installDirWrap);
+
+            _btnBrowseInstallDir = CreateFlatButton("选择目录", ColSurface, ColTextSecondary, ColFillHover, 32, 7);
+            _btnBrowseInstallDir.FontSize = 11.5;
+            _btnBrowseInstallDir.BorderThickness = new Thickness(1);
+            _btnBrowseInstallDir.BorderBrush = new SolidColorBrush(ColBorder);
+            _btnBrowseInstallDir.Click += delegate { BrowseTargetInstallDir(); };
+            Grid.SetColumn(_btnBrowseInstallDir, 2);
+            dirRow.Children.Add(_btnBrowseInstallDir);
+            installStack.Children.Add(dirRow);
+
+            _btnInstallGitea = CreateFlatIconButton("一键下载安装到该目录", IconDownload,
+                ColGreen, Colors.White, ColGreenHover, 38, 8.5, 12.5, FontWeights.SemiBold);
+            _btnInstallGitea.HorizontalAlignment = HorizontalAlignment.Stretch;
+            _btnInstallGitea.Click += delegate { StartOneClickInstall(); };
+            installStack.Children.Add(_btnInstallGitea);
+
+            // Progress panel
+            _installProgressPanel = new StackPanel
+            {
+                Margin = new Thickness(0, 12, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            Grid stageRow = new Grid();
+            stageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            stageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            _installStageText = new TextBlock
+            {
+                Text = "正在获取最新版本信息...",
+                FontSize = 11.5,
+                FontWeight = FontWeights.Medium,
+                Foreground = new SolidColorBrush(ColTextPrimary)
+            };
+            Grid.SetColumn(_installStageText, 0);
+            stageRow.Children.Add(_installStageText);
+
+            _installPercentText = new TextBlock
+            {
+                Text = "",
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(ColGreenText)
+            };
+            Grid.SetColumn(_installPercentText, 1);
+            stageRow.Children.Add(_installPercentText);
+            _installProgressPanel.Children.Add(stageRow);
+
+            _installBarTrack = new Border
+            {
+                Height = 4,
+                CornerRadius = new CornerRadius(2),
+                Background = new SolidColorBrush(ColBorder),
+                Margin = new Thickness(0, 7, 0, 6),
+                ClipToBounds = true
+            };
+            _installBarSlide = new TranslateTransform(0, 0);
+            _installBarFill = new Border
+            {
+                Height = 4,
+                Width = 0,
+                CornerRadius = new CornerRadius(2),
+                Background = new SolidColorBrush(ColGreen),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                RenderTransform = _installBarSlide
+            };
+            _installBarTrack.Child = _installBarFill;
+            _installProgressPanel.Children.Add(_installBarTrack);
+
+            Grid statsRow = new Grid();
+            statsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            statsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _installStatsText = new TextBlock
+            {
+                Text = "正在连接 dl.gitea.com ...",
+                FontSize = 11,
+                Foreground = new SolidColorBrush(ColTextMuted),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(_installStatsText, 0);
+            statsRow.Children.Add(_installStatsText);
+
+            _btnCancelInstall = CreateFlatButton("取消", Colors.Transparent, ColRed, ColRedSoft, 22, 6);
+            _btnCancelInstall.FontSize = 11;
+            _btnCancelInstall.Padding = new Thickness(4, 0, 4, 0);
+            _btnCancelInstall.Click += delegate { CancelOneClickInstall(); };
+            Grid.SetColumn(_btnCancelInstall, 1);
+            statsRow.Children.Add(_btnCancelInstall);
+            _installProgressPanel.Children.Add(statsRow);
+            installStack.Children.Add(_installProgressPanel);
+
+            // Inline error banner
+            _installErrorBanner = new Border
+            {
+                Background = new SolidColorBrush(ColRedSoft),
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(0, 10, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            _installErrorText = new TextBlock
+            {
+                FontSize = 11,
+                Foreground = new SolidColorBrush(ColRed),
+                TextWrapping = TextWrapping.Wrap
+            };
+            _installErrorBanner.Child = _installErrorText;
+            installStack.Children.Add(_installErrorBanner);
+
+            installBlock.Child = installStack;
+            section.Children.Add(installBlock);
+
+            _btnCancelRelink = CreateFlatButton("返回控制台", ColFill, ColTextSecondary, ColFillHover, 30, 8);
+            _btnCancelRelink.FontSize = 11.5;
+            _btnCancelRelink.Margin = new Thickness(0, 12, 0, 0);
+            _btnCancelRelink.Visibility = Visibility.Collapsed;
+            _btnCancelRelink.Click += delegate { ExitManualRelinkMode(); };
+            section.Children.Add(_btnCancelRelink);
+
+            return section;
+        }
+
+        private Grid CreateFlatTextBox(string placeholder, out TextBox textBox, out TextBlock placeholderText)
+        {
+            Grid wrap = new Grid();
+            Border bg = new Border
+            {
+                Background = new SolidColorBrush(ColSurface),
+                BorderBrush = new SolidColorBrush(ColBorder),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7),
+                Height = 32
+            };
+            wrap.Children.Add(bg);
+
+            TextBlock ph = new TextBlock
+            {
+                Text = placeholder,
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(ColTextFaint),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(10, 0, 10, 0),
+                IsHitTestVisible = false
+            };
+            wrap.Children.Add(ph);
+
+            TextBox tb = new TextBox
+            {
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(ColTextPrimary),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(9, 0, 9, 0),
+                Height = 32
+            };
+            tb.TextChanged += delegate
+            {
+                ph.Visibility = string.IsNullOrEmpty(tb.Text) ? Visibility.Visible : Visibility.Collapsed;
+            };
+            tb.GotFocus += delegate
+            {
+                bg.BorderBrush = new SolidColorBrush(ColGreen);
+            };
+            tb.LostFocus += delegate
+            {
+                bg.BorderBrush = new SolidColorBrush(ColBorder);
+            };
+            wrap.Children.Add(tb);
+
+            textBox = tb;
+            placeholderText = ph;
+            return wrap;
+        }
+
+        private string GetSuggestedInstallDir()
+        {
+            if (!string.IsNullOrEmpty(_settings.GiteaDir))
+                return _settings.GiteaDir;
+            return _selfDir;
         }
 
         private StackPanel BuildHeroStatusSection()
@@ -439,7 +853,6 @@ namespace GiteaDesk
             statusLine.Children.Add(_heroStatusText);
             left.Children.Add(statusLine);
 
-            // Clean flat clickable URL line
             StackPanel urlRow = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -466,7 +879,6 @@ namespace GiteaDesk
             Grid.SetColumn(left, 0);
             topRow.Children.Add(left);
 
-            // Right compact status details
             _heroRightRunning = new StackPanel
             {
                 VerticalAlignment = VerticalAlignment.Center,
@@ -519,7 +931,6 @@ namespace GiteaDesk
 
             section.Children.Add(topRow);
 
-            // Optional flat inline notice banners
             _uninitBanner = new Border
             {
                 Background = new SolidColorBrush(ColGreenSoft),
@@ -566,7 +977,6 @@ namespace GiteaDesk
             topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(9, GridUnitType.Pixel) });
             topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84, GridUnitType.Pixel) });
 
-            // Flat borderless segmented control
             Border segTrack = new Border
             {
                 Background = new SolidColorBrush(ColFill),
@@ -601,7 +1011,6 @@ namespace GiteaDesk
 
             section.Children.Add(topRow);
 
-            // Flat minimalist quick-action row
             Grid quickRow = new Grid { Margin = new Thickness(0, 10, 0, 0) };
             quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             quickRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8, GridUnitType.Pixel) });
@@ -657,7 +1066,6 @@ namespace GiteaDesk
             header.Children.Add(_perfMetaText);
             section.Children.Add(header);
 
-            // Borderless dual flat metric columns
             Grid grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22, GridUnitType.Pixel) });
@@ -698,219 +1106,6 @@ namespace GiteaDesk
             return section;
         }
 
-        private StackPanel BuildInstallSection()
-        {
-            StackPanel section = new StackPanel
-            {
-                Margin = new Thickness(26, 26, 26, 24),
-                Visibility = Visibility.Collapsed
-            };
-
-            // Minimal flat emblem
-            Border badge = new Border
-            {
-                Width = 64,
-                Height = 64,
-                CornerRadius = new CornerRadius(18),
-                Background = new SolidColorBrush(ColGreenSoft),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 16)
-            };
-            Image heroImg = new Image
-            {
-                Width = 42,
-                Height = 42,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            RenderOptions.SetBitmapScalingMode(heroImg, BitmapScalingMode.HighQuality);
-            try { heroImg.Source = CreateBitmapSourceFromLogo(128, TrayIconState.Running); } catch { }
-            badge.Child = heroImg;
-            section.Children.Add(badge);
-
-            section.Children.Add(new TextBlock
-            {
-                Text = "未检测到 Gitea",
-                FontSize = 19,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColTextPrimary),
-                HorizontalAlignment = HorizontalAlignment.Center
-            });
-
-            _installDesc = new TextBlock
-            {
-                Text = "一键从官网下载最新 Windows 版，\n完成后自动后台启动并打开浏览器初始化设置页。",
-                FontSize = 12.5,
-                LineHeight = 20,
-                Foreground = new SolidColorBrush(ColTextSecondary),
-                TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Center,
-                MaxWidth = 340,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 8, 0, 16)
-            };
-            section.Children.Add(_installDesc);
-
-            // Flat directory chip with ellipsis
-            Border dirChip = new Border
-            {
-                Background = new SolidColorBrush(ColFill),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(11, 6, 11, 6),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                MaxWidth = 360,
-                Margin = new Thickness(0, 0, 0, 20),
-                ToolTip = _appDir
-            };
-            Grid dirInner = new Grid();
-            dirInner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            dirInner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            UIElement fIco = CreateVectorIcon(IconFolder, ColTextMuted, 12.5, 1.5);
-            ((FrameworkElement)fIco).Margin = new Thickness(0, 0, 6, 0);
-            Grid.SetColumn(fIco, 0);
-            dirInner.Children.Add(fIco);
-            TextBlock dirText = new TextBlock
-            {
-                Text = _appDir,
-                FontSize = 11.5,
-                Foreground = new SolidColorBrush(ColTextSecondary),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(dirText, 1);
-            dirInner.Children.Add(dirText);
-            dirChip.Child = dirInner;
-            section.Children.Add(dirChip);
-
-            // Primary solid flat CTA
-            _btnInstallGitea = CreateFlatIconButton("一键下载安装最新版", IconDownload,
-                ColGreen, Colors.White, ColGreenHover, 42, 10, 13.5, FontWeights.SemiBold);
-            _btnInstallGitea.HorizontalAlignment = HorizontalAlignment.Stretch;
-            _btnInstallGitea.Margin = new Thickness(12, 0, 12, 0);
-            _btnInstallGitea.Click += delegate { StartOneClickInstall(); };
-            section.Children.Add(_btnInstallGitea);
-
-            // Download progress area
-            _installProgressPanel = new StackPanel
-            {
-                Margin = new Thickness(12, 16, 12, 0),
-                Visibility = Visibility.Collapsed
-            };
-            Grid stageRow = new Grid();
-            stageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            stageRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            _installStageText = new TextBlock
-            {
-                Text = "正在获取最新版本信息...",
-                FontSize = 12,
-                FontWeight = FontWeights.Medium,
-                Foreground = new SolidColorBrush(ColTextPrimary)
-            };
-            Grid.SetColumn(_installStageText, 0);
-            stageRow.Children.Add(_installStageText);
-
-            _installPercentText = new TextBlock
-            {
-                Text = "",
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColGreenText)
-            };
-            Grid.SetColumn(_installPercentText, 1);
-            stageRow.Children.Add(_installPercentText);
-            _installProgressPanel.Children.Add(stageRow);
-
-            _installBarTrack = new Border
-            {
-                Height = 4,
-                CornerRadius = new CornerRadius(2),
-                Background = new SolidColorBrush(ColFill),
-                Margin = new Thickness(0, 9, 0, 8),
-                ClipToBounds = true
-            };
-            _installBarSlide = new TranslateTransform(0, 0);
-            _installBarFill = new Border
-            {
-                Height = 4,
-                Width = 0,
-                CornerRadius = new CornerRadius(2),
-                Background = new SolidColorBrush(ColGreen),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                RenderTransform = _installBarSlide
-            };
-            _installBarTrack.Child = _installBarFill;
-            _installProgressPanel.Children.Add(_installBarTrack);
-
-            Grid statsRow = new Grid();
-            statsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            statsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            _installStatsText = new TextBlock
-            {
-                Text = "正在连接 dl.gitea.com ...",
-                FontSize = 11,
-                Foreground = new SolidColorBrush(ColTextMuted),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(_installStatsText, 0);
-            statsRow.Children.Add(_installStatsText);
-
-            _btnCancelInstall = CreateFlatButton("取消", Colors.Transparent, ColRed, ColRedSoft, 24, 6);
-            _btnCancelInstall.FontSize = 11.5;
-            _btnCancelInstall.Padding = new Thickness(4, 0, 4, 0);
-            _btnCancelInstall.Click += delegate { CancelOneClickInstall(); };
-            Grid.SetColumn(_btnCancelInstall, 1);
-            statsRow.Children.Add(_btnCancelInstall);
-            _installProgressPanel.Children.Add(statsRow);
-            section.Children.Add(_installProgressPanel);
-
-            // Flat error banner
-            _installErrorBanner = new Border
-            {
-                Background = new SolidColorBrush(ColRedSoft),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 8, 12, 8),
-                Margin = new Thickness(12, 14, 12, 0),
-                Visibility = Visibility.Collapsed
-            };
-            _installErrorText = new TextBlock
-            {
-                FontSize = 11.5,
-                Foreground = new SolidColorBrush(ColRed),
-                TextWrapping = TextWrapping.Wrap
-            };
-            _installErrorBanner.Child = _installErrorText;
-            section.Children.Add(_installErrorBanner);
-
-            // Minimal secondary buttons
-            Grid secRow = new Grid { Margin = new Thickness(12, 16, 12, 0) };
-            secRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            secRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10, GridUnitType.Pixel) });
-            secRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            _btnRefreshDetect = CreateFlatIconButton("刷新检测", IconRefresh, ColFillSubtle, ColTextSecondary, ColFillHover, 34, 8, 12, FontWeights.Medium);
-            _btnRefreshDetect.Click += delegate { ManualRefreshDetection(); };
-            Grid.SetColumn(_btnRefreshDetect, 0);
-            secRow.Children.Add(_btnRefreshDetect);
-
-            Button openDirBtn = CreateFlatIconButton("打开目录", IconFolder, ColFillSubtle, ColTextSecondary, ColFillHover, 34, 8, 12, FontWeights.Medium);
-            openDirBtn.Click += delegate { OpenAppDirectory(); };
-            Grid.SetColumn(openDirBtn, 2);
-            secRow.Children.Add(openDirBtn);
-            section.Children.Add(secRow);
-
-            section.Children.Add(new TextBlock
-            {
-                Text = "已有 gitea*.exe 可直接放入该目录后点「刷新检测」",
-                FontSize = 11,
-                Foreground = new SolidColorBrush(ColTextFaint),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 14, 0, 0)
-            });
-
-            return section;
-        }
-
         private Border BuildFooterStrip()
         {
             Border footer = new Border
@@ -933,11 +1128,7 @@ namespace GiteaDesk
 
         private Border CreateHairline()
         {
-            return new Border
-            {
-                Height = 1,
-                Background = new SolidColorBrush(ColHairline)
-            };
+            return new Border { Height = 1, Background = new SolidColorBrush(ColHairline) };
         }
 
         private StackPanel CreateFlatMetricColumn(string label, Color accent, out TextBlock valueText, out Border barTrack, out Border barFill, out Canvas chartCanvas)
@@ -961,7 +1152,7 @@ namespace GiteaDesk
                 Text = "—",
                 FontSize = 18,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColTextPrimary),
+                Foreground = new SolidColorBrush(ColTextFaint),
                 HorizontalAlignment = HorizontalAlignment.Right
             };
             Grid.SetColumn(valueText, 1);
@@ -987,13 +1178,8 @@ namespace GiteaDesk
             barTrack.Child = barFill;
             col.Children.Add(barTrack);
 
-            chartCanvas = new Canvas
-            {
-                Height = 28,
-                ClipToBounds = true
-            };
+            chartCanvas = new Canvas { Height = 28, ClipToBounds = true };
             col.Children.Add(chartCanvas);
-
             return col;
         }
 
@@ -1063,6 +1249,28 @@ namespace GiteaDesk
 
             cb.Template = tpl;
             return cb;
+        }
+
+        private Button CreateTextLinkButton(string text, Color fg, Color hoverFg)
+        {
+            Button btn = new Button
+            {
+                Content = text,
+                FontSize = 10.5,
+                Foreground = new SolidColorBrush(fg),
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            ControlTemplate tpl = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            tpl.VisualTree = cp;
+            btn.Template = tpl;
+            btn.MouseEnter += delegate { btn.Foreground = new SolidColorBrush(hoverFg); };
+            btn.MouseLeave += delegate { btn.Foreground = new SolidColorBrush(fg); };
+            return btn;
         }
 
         private Button CreateWindowChromeButton(string iconPathData, Color fg, Color hoverFg, Color hoverBg, string tooltip)
@@ -1153,6 +1361,8 @@ namespace GiteaDesk
             ControlTemplate template = new ControlTemplate(typeof(Button));
             FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border), "bd");
             bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
             bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(cornerRadius));
 
             FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -1180,7 +1390,7 @@ namespace GiteaDesk
         private UIElement CreateVectorIcon(string pathData, Color color, double size, double strokeThickness)
         {
             Canvas canvas = new Canvas { Width = 16, Height = 16 };
-            canvas.Children.Add(new Path
+            canvas.Children.Add(new System.Windows.Shapes.Path
             {
                 Data = Geometry.Parse(pathData),
                 Stroke = new SolidColorBrush(color),
@@ -1245,11 +1455,109 @@ namespace GiteaDesk
             _settings.AutoStartGiteaOnAppLaunch = (_chkAppAutoStart.IsChecked == true);
             try
             {
-                _settings.Save(_appDir);
+                _settings.Save(_selfDir);
             }
             catch (Exception ex)
             {
                 MessageBox.Show("保存设置失败：" + ex.Message, "GiteaDesk", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void BrowseExistingGiteaExe()
+        {
+            Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog();
+            dlg.Title = "选择已安装的 Gitea 可执行文件";
+            dlg.Filter = "Gitea 可执行文件 (gitea*.exe)|gitea*.exe|所有程序 (*.exe)|*.exe";
+            if (!string.IsNullOrEmpty(_config.AppDir) && Directory.Exists(_config.AppDir))
+                dlg.InitialDirectory = _config.AppDir;
+            else if (Directory.Exists(_selfDir))
+                dlg.InitialDirectory = _selfDir;
+
+            if (dlg.ShowDialog(this) == true)
+            {
+                _txtManualPath.Text = dlg.FileName;
+                ApplyManualPathCheck();
+            }
+        }
+
+        private void BrowseTargetInstallDir()
+        {
+            using (WinForms.FolderBrowserDialog dlg = new WinForms.FolderBrowserDialog())
+            {
+                dlg.Description = "选择 Gitea 的安装目录";
+                dlg.ShowNewFolderButton = true;
+                string cur = GiteaConfigInfo.CleanUserPath(_txtInstallDir.Text);
+                if (!string.IsNullOrEmpty(cur) && Directory.Exists(cur))
+                    dlg.SelectedPath = cur;
+                else if (Directory.Exists(_selfDir))
+                    dlg.SelectedPath = _selfDir;
+
+                if (dlg.ShowDialog() == WinForms.DialogResult.OK)
+                {
+                    _txtInstallDir.Text = dlg.SelectedPath;
+                    _installErrorBanner.Visibility = Visibility.Collapsed;
+                }
+            }
+        }
+
+        private void ApplyManualPathCheck()
+        {
+            _manualPathHint.Visibility = Visibility.Collapsed;
+            _installErrorBanner.Visibility = Visibility.Collapsed;
+
+            string resolvedDir, resolvedExe, err;
+            if (!GiteaConfigInfo.ResolveUserPath(_txtManualPath.Text, out resolvedDir, out resolvedExe, out err))
+            {
+                _manualPathHint.Text = err;
+                _manualPathHint.Foreground = new SolidColorBrush(ColRed);
+                _manualPathHint.Visibility = Visibility.Visible;
+                return;
+            }
+
+            LinkGiteaAndEnterConsole(resolvedDir, resolvedExe);
+        }
+
+        private void LinkGiteaAndEnterConsole(string giteaDir, string giteaExe)
+        {
+            PersistLinkedGitea(giteaDir, giteaExe);
+            _config = GiteaConfigInfo.Load(giteaDir, giteaExe);
+            _manager.UpdateTarget(_config.AppDir, _config.ExePath);
+            _inManualRelinkMode = false;
+            _uiShowingInstalled = null;
+
+            _cpuHistory.Clear();
+            _memHistory.Clear();
+
+            UpdateViewState();
+            SyncSettingsControls();
+
+            GiteaStatusSnapshot snap = _manager.GetSnapshot();
+            _lastSnapshot = snap;
+            ApplySnapshot(snap);
+        }
+
+        private void EnterManualRelinkMode()
+        {
+            if (_isBusy || _isInstalling) return;
+            _inManualRelinkMode = true;
+            _manualPathHint.Visibility = Visibility.Collapsed;
+            _installErrorBanner.Visibility = Visibility.Collapsed;
+            _txtManualPath.Text = _config.IsInstalled ? _config.AppDir : "";
+            _txtInstallDir.Text = _config.IsInstalled ? _config.AppDir : GetSuggestedInstallDir();
+            _uiShowingInstalled = null;
+            UpdateViewState();
+        }
+
+        private void ExitManualRelinkMode()
+        {
+            _inManualRelinkMode = false;
+            _uiShowingInstalled = null;
+            UpdateViewState();
+            if (_config.IsInstalled)
+            {
+                GiteaStatusSnapshot snap = _manager.GetSnapshot();
+                _lastSnapshot = snap;
+                ApplySnapshot(snap);
             }
         }
 
@@ -1260,7 +1568,6 @@ namespace GiteaDesk
 
         public void StartHiddenForAutoStart()
         {
-            _config = GiteaConfigInfo.Load(_appDir);
             if (!_config.IsInstalled)
             {
                 this.Show();
@@ -1272,19 +1579,15 @@ namespace GiteaDesk
 
         private void PerformInitialStartup()
         {
-            _config = GiteaConfigInfo.Load(_appDir);
-            UpdateInstalledViewState();
+            UpdateViewState();
+            if (!_timer.IsEnabled) _timer.Start();
 
             if (!_config.IsInstalled)
-            {
-                if (!_timer.IsEnabled) _timer.Start();
                 return;
-            }
 
             GiteaStatusSnapshot snap = _manager.GetSnapshot();
             _lastSnapshot = snap;
             ApplySnapshot(snap);
-            if (!_timer.IsEnabled) _timer.Start();
 
             bool shouldAutoStart = _isAutoStart || _settings.AutoStartGiteaOnAppLaunch;
             if (shouldAutoStart && !snap.IsRunning)
@@ -1295,19 +1598,31 @@ namespace GiteaDesk
 
         private void Timer_Tick(object sender, EventArgs e)
         {
-            if (_isExiting || _isBusy || _isInstalling) return;
+            if (_isExiting || _isBusy || _isInstalling || _inManualRelinkMode) return;
 
             _configReloadTick++;
-            if (_configReloadTick >= 3 || !_config.IsInstalled)
+            if (_configReloadTick >= 3)
             {
                 _configReloadTick = 0;
-                _config = GiteaConfigInfo.Load(_appDir);
+                if (_config.IsInstalled)
+                {
+                    GiteaConfigInfo refreshed = GiteaConfigInfo.Load(_config.AppDir, _config.ExePath);
+                    if (!refreshed.IsInstalled)
+                    {
+                        string missingDir = _config.AppDir;
+                        _config = refreshed;
+                        _manualPathHint.Text = "原路径未再找到 Gitea：" + missingDir;
+                        _manualPathHint.Foreground = new SolidColorBrush(ColRed);
+                        _manualPathHint.Visibility = Visibility.Visible;
+                        UpdateViewState();
+                        return;
+                    }
+                    _config = refreshed;
+                }
             }
 
-            UpdateInstalledViewState();
             if (!_config.IsInstalled)
             {
-                _lastSnapshot = new GiteaStatusSnapshot();
                 _notifyIcon.Visible = false;
                 return;
             }
@@ -1317,63 +1632,70 @@ namespace GiteaDesk
             ApplySnapshot(snap);
         }
 
-        private void ManualRefreshDetection()
+        private void UpdateViewState()
         {
-            _config = GiteaConfigInfo.Load(_appDir);
-            _installErrorBanner.Visibility = Visibility.Collapsed;
-            UpdateInstalledViewState();
-            if (_config.IsInstalled)
+            bool showConsole = _config.IsInstalled && !_inManualRelinkMode;
+            if (_uiShowingInstalled.HasValue && _uiShowingInstalled.Value == showConsole)
             {
-                SyncSettingsControls();
-                GiteaStatusSnapshot snap = _manager.GetSnapshot();
-                _lastSnapshot = snap;
-                ApplySnapshot(snap);
-            }
-            else
-            {
-                _installDesc.Text = "仍未检测到 gitea*.exe，可点击上方按钮一键下载安装官方最新版。";
-            }
-        }
-
-        private void UpdateInstalledViewState()
-        {
-            bool installed = _config.IsInstalled;
-            if (_uiShowingInstalled.HasValue && _uiShowingInstalled.Value == installed)
-            {
-                UpdateHeaderMetadata();
+                UpdateHeaderMetadata(showConsole);
                 return;
             }
 
-            _uiShowingInstalled = installed;
-            UpdateHeaderMetadata();
+            _uiShowingInstalled = showConsole;
+            UpdateHeaderMetadata(showConsole);
 
-            if (installed)
+            if (showConsole)
             {
                 _installSection.Visibility = Visibility.Collapsed;
                 _installedSections.Visibility = Visibility.Visible;
+                _btnChangePath.Visibility = Visibility.Visible;
                 _footerNotice.Text = "运行时关闭窗口将收进系统托盘 · 右键托盘图标可停止并退出";
                 SyncSettingsControls();
             }
             else
             {
-                // Strictly hide all Gitea settings and control sections when not installed
                 _installSection.Visibility = Visibility.Visible;
                 _installedSections.Visibility = Visibility.Collapsed;
-                _notifyIcon.Visible = false;
-                _footerNotice.Text = "未检测到 Gitea 可执行文件，相关服务设置已自动隐藏";
+                _btnChangePath.Visibility = Visibility.Collapsed;
+
+                if (_inManualRelinkMode && _config.IsInstalled)
+                {
+                    _setupTitle.Text = "更改 Gitea 路径";
+                    _setupDesc.Text = "重新关联已有 Gitea 路径，或选择目录下载安装最新版。";
+                    _btnCancelRelink.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    _setupTitle.Text = "未检测到 Gitea";
+                    _setupDesc.Text = "可手动关联已有路径，或指定目录一键下载安装最新版。";
+                    _btnCancelRelink.Visibility = Visibility.Collapsed;
+                    _notifyIcon.Visible = false;
+                }
+
+                _footerNotice.Text = "未关联有效的 Gitea 前，服务控制与自启设置将自动隐藏";
             }
         }
 
-        private void UpdateHeaderMetadata()
+        private void UpdateHeaderMetadata(bool showConsole)
         {
-            _subtitleText.Text = _config.IsInstalled ? _appDir : ("安装目录 · " + _appDir);
-            if (_config.IsInstalled && !string.IsNullOrEmpty(_config.Version))
+            if (showConsole)
             {
-                _versionChipText.Text = "v" + _config.Version;
-                _versionChip.Visibility = Visibility.Visible;
+                _subtitleText.Text = _config.AppDir;
+                if (!string.IsNullOrEmpty(_config.Version))
+                {
+                    _versionChipText.Text = "v" + _config.Version;
+                    _versionChip.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    _versionChip.Visibility = Visibility.Collapsed;
+                }
             }
             else
             {
+                _subtitleText.Text = _inManualRelinkMode && _config.IsInstalled
+                    ? ("当前路径 · " + _config.AppDir)
+                    : "尚未关联本地 Gitea";
                 _versionChip.Visibility = Visibility.Collapsed;
             }
         }
@@ -1381,14 +1703,42 @@ namespace GiteaDesk
         private void StartOneClickInstall()
         {
             if (_isInstalling) return;
+
+            _installErrorBanner.Visibility = Visibility.Collapsed;
+            _manualPathHint.Visibility = Visibility.Collapsed;
+
+            string targetDir = GiteaConfigInfo.CleanUserPath(_txtInstallDir.Text);
+            if (string.IsNullOrEmpty(targetDir))
+            {
+                ShowInstallError("请先填写或选择 Gitea 的安装目录。");
+                return;
+            }
+
+            try
+            {
+                targetDir = System.IO.Path.GetFullPath(targetDir).TrimEnd(System.IO.Path.DirectorySeparatorChar);
+                if (!Directory.Exists(targetDir))
+                    Directory.CreateDirectory(targetDir);
+            }
+            catch (Exception ex)
+            {
+                ShowInstallError("无法创建或访问该安装目录：" + ex.Message);
+                return;
+            }
+
+            // If Gitea already exists in chosen install directory, link it instead of re-downloading
+            string existingExe = GiteaConfigInfo.FindGiteaExe(targetDir);
+            if (!string.IsNullOrEmpty(existingExe) && File.Exists(existingExe))
+            {
+                LinkGiteaAndEnterConsole(targetDir, existingExe);
+                return;
+            }
+
+            _txtInstallDir.Text = targetDir;
             _isInstalling = true;
             _installer.ResetCancel();
 
-            _btnInstallGitea.IsEnabled = false;
-            _btnInstallGitea.Opacity = 0.65;
-            _btnRefreshDetect.IsEnabled = false;
-            _btnRefreshDetect.Opacity = 0.5;
-            _installErrorBanner.Visibility = Visibility.Collapsed;
+            SetSetupControlsEnabled(false);
             _installProgressPanel.Visibility = Visibility.Visible;
             _btnCancelInstall.IsEnabled = true;
             _btnCancelInstall.Opacity = 1.0;
@@ -1405,7 +1755,7 @@ namespace GiteaDesk
                     return;
                 }
 
-                string downloadedPath = _installer.DownloadRelease(release, _appDir, delegate(InstallProgressInfo info)
+                string downloadedPath = _installer.DownloadRelease(release, targetDir, delegate(InstallProgressInfo info)
                 {
                     Dispatcher.BeginInvoke(new Action(delegate
                     {
@@ -1429,7 +1779,11 @@ namespace GiteaDesk
                     SetInstallBarIndeterminate("下载完成，正在启动 Gitea 并打开向导...", "v" + release.Version);
                 }));
 
-                GiteaConfigInfo newCfg = GiteaConfigInfo.Load(_appDir);
+                // Persist path immediately so GiteaDesk always remembers this install directory
+                PersistLinkedGitea(targetDir, downloadedPath);
+                GiteaConfigInfo newCfg = GiteaConfigInfo.Load(targetDir, downloadedPath);
+                _manager.UpdateTarget(newCfg.AppDir, newCfg.ExePath);
+
                 bool started = _manager.Start(newCfg, GiteaRunMode.Background, out err);
                 if (started)
                 {
@@ -1442,14 +1796,13 @@ namespace GiteaDesk
                 {
                     StopInstallBarAnimation();
                     _isInstalling = false;
-                    _btnInstallGitea.IsEnabled = true;
-                    _btnInstallGitea.Opacity = 1.0;
-                    _btnRefreshDetect.IsEnabled = true;
-                    _btnRefreshDetect.Opacity = 1.0;
+                    SetSetupControlsEnabled(true);
                     _installProgressPanel.Visibility = Visibility.Collapsed;
 
-                    _config = GiteaConfigInfo.Load(_appDir);
-                    UpdateInstalledViewState();
+                    _config = GiteaConfigInfo.Load(targetDir, downloadedPath);
+                    _inManualRelinkMode = false;
+                    _uiShowingInstalled = null;
+                    UpdateViewState();
 
                     if (_config.IsInstalled)
                     {
@@ -1460,12 +1813,31 @@ namespace GiteaDesk
                         if (started) OpenHomePage();
                         else if (!string.IsNullOrEmpty(err))
                         {
-                            MessageBox.Show("Gitea 已下载完成，但自动启动时出现提示：\n" + err,
+                            MessageBox.Show("Gitea 已下载到 " + targetDir + "，但自动启动时出现提示：\n" + err,
                                 "GiteaDesk", MessageBoxButton.OK, MessageBoxImage.Warning);
                         }
                     }
                 }));
             });
+        }
+
+        private void SetSetupControlsEnabled(bool enabled)
+        {
+            double op = enabled ? 1.0 : 0.55;
+            _btnInstallGitea.IsEnabled = enabled;
+            _btnInstallGitea.Opacity = op;
+            _btnBrowseExe.IsEnabled = enabled;
+            _btnCheckPath.IsEnabled = enabled;
+            _btnBrowseInstallDir.IsEnabled = enabled;
+            _txtManualPath.IsEnabled = enabled;
+            _txtInstallDir.IsEnabled = enabled;
+            _btnCancelRelink.IsEnabled = enabled;
+        }
+
+        private void ShowInstallError(string message)
+        {
+            _installErrorText.Text = message;
+            _installErrorBanner.Visibility = Visibility.Visible;
         }
 
         private void CancelOneClickInstall()
@@ -1483,16 +1855,12 @@ namespace GiteaDesk
             {
                 StopInstallBarAnimation();
                 _isInstalling = false;
-                _btnInstallGitea.IsEnabled = true;
-                _btnInstallGitea.Opacity = 1.0;
-                _btnRefreshDetect.IsEnabled = true;
-                _btnRefreshDetect.Opacity = 1.0;
+                SetSetupControlsEnabled(true);
                 _installProgressPanel.Visibility = Visibility.Collapsed;
 
                 if (!string.IsNullOrEmpty(message) && message != "已取消下载。")
                 {
-                    _installErrorText.Text = message;
-                    _installErrorBanner.Visibility = Visibility.Visible;
+                    ShowInstallError(message);
                 }
             }));
         }
@@ -1838,10 +2206,10 @@ namespace GiteaDesk
         private void StartOrSwitchAsync(GiteaRunMode targetMode, bool silentBalloonOnFail)
         {
             if (_isBusy || _isInstalling) return;
-            _config = GiteaConfigInfo.Load(_appDir);
+            _config = GiteaConfigInfo.Load(_config.AppDir, _config.ExePath);
             if (!_config.IsInstalled)
             {
-                UpdateInstalledViewState();
+                UpdateViewState();
                 return;
             }
 
@@ -1965,7 +2333,10 @@ namespace GiteaDesk
         {
             try
             {
-                Process.Start(new ProcessStartInfo(_appDir) { UseShellExecute = true });
+                string dir = !string.IsNullOrEmpty(_config.AppDir) && Directory.Exists(_config.AppDir)
+                    ? _config.AppDir
+                    : _selfDir;
+                Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
             }
             catch (Exception ex)
             {
@@ -1982,15 +2353,18 @@ namespace GiteaDesk
             this.Topmost = false;
             this.Focus();
 
-            if (!_isBusy && !_isInstalling)
+            if (!_isBusy && !_isInstalling && !_inManualRelinkMode)
             {
-                _config = GiteaConfigInfo.Load(_appDir);
-                UpdateInstalledViewState();
                 if (_config.IsInstalled)
                 {
-                    GiteaStatusSnapshot snap = _manager.GetSnapshot();
-                    _lastSnapshot = snap;
-                    ApplySnapshot(snap);
+                    _config = GiteaConfigInfo.Load(_config.AppDir, _config.ExePath);
+                    UpdateViewState();
+                    if (_config.IsInstalled)
+                    {
+                        GiteaStatusSnapshot snap = _manager.GetSnapshot();
+                        _lastSnapshot = snap;
+                        ApplySnapshot(snap);
+                    }
                 }
             }
         }

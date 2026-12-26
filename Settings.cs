@@ -12,6 +12,8 @@ namespace GiteaDesk
 
         public bool AutoStartGiteaOnAppLaunch { get; set; }
         public string PreferredMode { get; set; } // "background" or "foreground"
+        public string GiteaDir { get; set; }
+        public string GiteaExePath { get; set; }
 
         public static string GetConfigPath(string baseDir)
         {
@@ -23,6 +25,8 @@ namespace GiteaDesk
             AppSettings s = new AppSettings();
             s.AutoStartGiteaOnAppLaunch = false;
             s.PreferredMode = "background";
+            s.GiteaDir = "";
+            s.GiteaExePath = "";
 
             string path = GetConfigPath(baseDir);
             if (!File.Exists(path))
@@ -55,6 +59,14 @@ namespace GiteaDesk
                         else
                             s.PreferredMode = "background";
                     }
+                    else if (key.Equals("GiteaDir", StringComparison.OrdinalIgnoreCase))
+                    {
+                        s.GiteaDir = val;
+                    }
+                    else if (key.Equals("GiteaExePath", StringComparison.OrdinalIgnoreCase))
+                    {
+                        s.GiteaExePath = val;
+                    }
                 }
             }
             catch
@@ -72,6 +84,10 @@ namespace GiteaDesk
             sb.AppendLine("# GiteaDesk 配置");
             sb.AppendLine("AutoStartGiteaOnAppLaunch=" + (AutoStartGiteaOnAppLaunch ? "true" : "false"));
             sb.AppendLine("PreferredMode=" + (PreferredMode == "foreground" ? "foreground" : "background"));
+            if (!string.IsNullOrEmpty(GiteaDir))
+                sb.AppendLine("GiteaDir=" + GiteaDir);
+            if (!string.IsNullOrEmpty(GiteaExePath))
+                sb.AppendLine("GiteaExePath=" + GiteaExePath);
             File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
         }
 

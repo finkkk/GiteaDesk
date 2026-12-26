@@ -35,8 +35,10 @@ namespace GiteaDesk
 
     public class GiteaManager
     {
-        private readonly string _appDir;
-        private readonly string _appDirPrefix;
+        private string _appDir;
+        private string _appDirPrefix;
+        private string _targetExePath;
+        private string _targetExeNameNoExt;
         private readonly string _selfExeName;
 
         private int _cachedPid = -1;
@@ -49,9 +51,31 @@ namespace GiteaDesk
 
         public GiteaManager(string appDir, string selfExePath)
         {
-            _appDir = Path.GetFullPath(appDir).TrimEnd(Path.DirectorySeparatorChar);
-            _appDirPrefix = (_appDir + Path.DirectorySeparatorChar).ToLowerInvariant();
             _selfExeName = Path.GetFileNameWithoutExtension(selfExePath);
+            UpdateTarget(appDir, null);
+        }
+
+        public void UpdateTarget(string appDir, string targetExePath)
+        {
+            if (string.IsNullOrEmpty(appDir))
+            {
+                _appDir = "";
+                _appDirPrefix = "";
+            }
+            else
+            {
+                _appDir = Path.GetFullPath(appDir).TrimEnd(Path.DirectorySeparatorChar);
+                _appDirPrefix = (_appDir + Path.DirectorySeparatorChar).ToLowerInvariant();
+            }
+
+            _targetExePath = string.IsNullOrEmpty(targetExePath) ? "" : targetExePath.ToLowerInvariant();
+            _targetExeNameNoExt = string.IsNullOrEmpty(targetExePath) ? "" : Path.GetFileNameWithoutExtension(targetExePath);
+
+            _cachedPid = -1;
+            _knownMode = GiteaRunMode.Unknown;
+            _launchedByUs = false;
+            _lastCpuPid = -1;
+            _lastSampleUtc = DateTime.MinValue;
         }
 
         public GiteaStatusSnapshot GetSnapshot()
@@ -417,8 +441,14 @@ namespace GiteaDesk
 
         private bool IsOurGiteaProcess(Process p)
         {
+            if (string.IsNullOrEmpty(_appDirPrefix) && string.IsNullOrEmpty(_targetExePath))
+                return false;
+
             string name = p.ProcessName;
-            if (!name.StartsWith("gitea", StringComparison.OrdinalIgnoreCase))
+            bool matchesTargetName = !string.IsNullOrEmpty(_targetExeNameNoExt) &&
+                                     name.Equals(_targetExeNameNoExt, StringComparison.OrdinalIgnoreCase);
+
+            if (!matchesTargetName && !name.StartsWith("gitea", StringComparison.OrdinalIgnoreCase))
                 return false;
             if (name.Equals(_selfExeName, StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("GiteaDesk", StringComparison.OrdinalIgnoreCase) ||
@@ -442,7 +472,10 @@ namespace GiteaDesk
             }
 
             if (string.IsNullOrEmpty(filePath)) return false;
-            return filePath.ToLowerInvariant().StartsWith(_appDirPrefix);
+            string lower = filePath.ToLowerInvariant();
+            if (!string.IsNullOrEmpty(_targetExePath) && lower == _targetExePath)
+                return true;
+            return !string.IsNullOrEmpty(_appDirPrefix) && lower.StartsWith(_appDirPrefix);
         }
 
         private string QueryProcessPathWmi(int pid)
