@@ -1,0 +1,12 @@
+# Build outputs & temp files
+*.exe
+*_tmp.exe
+*.downloading
+GiteaDesk.config
+GiteaConsole.config
+
+# Optional IDE / OS junk
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
