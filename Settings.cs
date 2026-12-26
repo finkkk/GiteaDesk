@@ -7,6 +7,7 @@ namespace GiteaDesk
 {
     public class AppSettings
     {
+        private const string SettingsKeyPath = @"Software\GiteaDesk";
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "GiteaDesk";
 
@@ -15,7 +16,7 @@ namespace GiteaDesk
         public string GiteaDir { get; set; }
         public string GiteaExePath { get; set; }
 
-        public static string GetConfigPath(string baseDir)
+        public static string GetLegacyConfigPath(string baseDir)
         {
             return Path.Combine(baseDir, "GiteaDesk.config");
         }
@@ -28,12 +29,67 @@ namespace GiteaDesk
             s.GiteaDir = "";
             s.GiteaExePath = "";
 
-            string path = GetConfigPath(baseDir);
-            if (!File.Exists(path))
+            bool loadedFromRegistry = false;
+            try
             {
-                return s;
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(SettingsKeyPath, false))
+                {
+                    if (key != null)
+                    {
+                        loadedFromRegistry = true;
+
+                        object autoObj = key.GetValue("AutoStartGiteaOnAppLaunch");
+                        if (autoObj is int)
+                        {
+                            s.AutoStartGiteaOnAppLaunch = ((int)autoObj) != 0;
+                        }
+                        else if (autoObj != null)
+                        {
+                            bool b;
+                            if (bool.TryParse(autoObj.ToString(), out b))
+                                s.AutoStartGiteaOnAppLaunch = b;
+                        }
+
+                        object modeObj = key.GetValue("PreferredMode");
+                        if (modeObj != null && modeObj.ToString().Equals("foreground", StringComparison.OrdinalIgnoreCase))
+                            s.PreferredMode = "foreground";
+
+                        object dirObj = key.GetValue("GiteaDir");
+                        if (dirObj != null) s.GiteaDir = dirObj.ToString();
+
+                        object exeObj = key.GetValue("GiteaExePath");
+                        if (exeObj != null) s.GiteaExePath = exeObj.ToString();
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore registry read error and keep defaults
             }
 
+            // One-time silent migration from legacy GiteaDesk.config if present
+            if (!loadedFromRegistry && !string.IsNullOrEmpty(baseDir))
+            {
+                string legacyPath = GetLegacyConfigPath(baseDir);
+                if (File.Exists(legacyPath))
+                {
+                    if (TryLoadLegacyFile(legacyPath, s))
+                    {
+                        try
+                        {
+                            s.Save(baseDir);
+                            File.Delete(legacyPath);
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            return s;
+        }
+
+        private static bool TryLoadLegacyFile(string path, AppSettings target)
+        {
             try
             {
                 string[] lines = File.ReadAllLines(path, Encoding.UTF8);
@@ -50,45 +106,53 @@ namespace GiteaDesk
                     if (key.Equals("AutoStartGiteaOnAppLaunch", StringComparison.OrdinalIgnoreCase))
                     {
                         bool b;
-                        if (bool.TryParse(val, out b)) s.AutoStartGiteaOnAppLaunch = b;
+                        if (bool.TryParse(val, out b)) target.AutoStartGiteaOnAppLaunch = b;
                     }
                     else if (key.Equals("PreferredMode", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (val.Equals("foreground", StringComparison.OrdinalIgnoreCase))
-                            s.PreferredMode = "foreground";
-                        else
-                            s.PreferredMode = "background";
+                        target.PreferredMode = val.Equals("foreground", StringComparison.OrdinalIgnoreCase)
+                            ? "foreground"
+                            : "background";
                     }
                     else if (key.Equals("GiteaDir", StringComparison.OrdinalIgnoreCase))
                     {
-                        s.GiteaDir = val;
+                        target.GiteaDir = val;
                     }
                     else if (key.Equals("GiteaExePath", StringComparison.OrdinalIgnoreCase))
                     {
-                        s.GiteaExePath = val;
+                        target.GiteaExePath = val;
                     }
                 }
+                return true;
             }
             catch
             {
-                // Ignore corrupted settings file and keep defaults
+                return false;
             }
-
-            return s;
         }
 
         public void Save(string baseDir)
         {
-            string path = GetConfigPath(baseDir);
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine("# GiteaDesk 配置");
-            sb.AppendLine("AutoStartGiteaOnAppLaunch=" + (AutoStartGiteaOnAppLaunch ? "true" : "false"));
-            sb.AppendLine("PreferredMode=" + (PreferredMode == "foreground" ? "foreground" : "background"));
-            if (!string.IsNullOrEmpty(GiteaDir))
-                sb.AppendLine("GiteaDir=" + GiteaDir);
-            if (!string.IsNullOrEmpty(GiteaExePath))
-                sb.AppendLine("GiteaExePath=" + GiteaExePath);
-            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(SettingsKeyPath))
+            {
+                if (key == null)
+                {
+                    throw new InvalidOperationException("无法写入当前用户注册表设置项。");
+                }
+
+                key.SetValue("AutoStartGiteaOnAppLaunch", AutoStartGiteaOnAppLaunch ? 1 : 0, RegistryValueKind.DWord);
+                key.SetValue("PreferredMode", PreferredMode == "foreground" ? "foreground" : "background", RegistryValueKind.String);
+
+                if (!string.IsNullOrEmpty(GiteaDir))
+                    key.SetValue("GiteaDir", GiteaDir, RegistryValueKind.String);
+                else
+                    key.DeleteValue("GiteaDir", false);
+
+                if (!string.IsNullOrEmpty(GiteaExePath))
+                    key.SetValue("GiteaExePath", GiteaExePath, RegistryValueKind.String);
+                else
+                    key.DeleteValue("GiteaExePath", false);
+            }
         }
 
         public static bool IsBootAutoStartEnabled(string exePath)

@@ -70,7 +70,7 @@
 4. 安装完成后会自动记住目录、后台启动 Gitea 并打开浏览器进入初次安装向导；在网页完成初始化即可正常使用。
 
 ### 日常操作
-- **选择运行模式**：点击左侧 **「后台模式」**（无黑框静默运行）或 **「前台模式」**（弹出控制台窗口查看日志），选择会自动保存到 `GiteaDesk.config`。
+- **选择运行模式**：点击左侧 **「后台模式」**（无黑框静默运行）或 **「前台模式」**（弹出控制台窗口查看日志），选择会自动保存到当前用户注册表 `HKCU\Software\GiteaDesk`。
 - **启动 / 停止**：点击右侧 **`▷ 启动`** 或 **`□ 停止`**。
 - **切换运行中模式**：先点击另一模式，再点下方 **「重启」**；也可以直接从系统托盘右键菜单切换。
 - **更换关联路径**：点击顶部路径旁的 **`· 更改`**，可随时切换到其他目录的 Gitea 或重新安装。
@@ -84,16 +84,16 @@
 
 ---
 
-## 本地配置（`GiteaDesk.config`）
+## 本地设置存储
 
-配置自动保存在 **`GiteaDesk.exe` 同目录** 下（UTF-8 键值对，删除后会自动恢复默认值）：
+运行过程中**不会产生任何额外配置文件**，设置保存在当前用户注册表 **`HKCU\Software\GiteaDesk`** 下（无需管理员权限，若同目录存在旧版 `GiteaDesk.config` 会在首次启动时自动迁移并清理）：
 
-| 配置项 | 说明 |
-| --- | --- |
-| `AutoStartGiteaOnAppLaunch` | `true` / `false`，双击打开 GiteaDesk 时是否自动后台启动 Gitea |
-| `PreferredMode` | `background` / `foreground`，点击「启动」或「重启」时使用的模式 |
-| `GiteaDir` | 已关联的 Gitea 所在目录 |
-| `GiteaExePath` | 已关联的 Gitea 可执行文件完整路径（支持自定义文件名） |
+| 值名 | 类型 | 说明 |
+| --- | --- | --- |
+| `AutoStartGiteaOnAppLaunch` | `DWORD` (`0`/`1`) | 打开 GiteaDesk 时是否自动后台启动 Gitea |
+| `PreferredMode` | `String` | `background` / `foreground`，点击「启动」或「重启」时使用的模式 |
+| `GiteaDir` | `String` | 已关联的 Gitea 所在目录 |
+| `GiteaExePath` | `String` | 已关联的 Gitea 可执行文件完整路径（支持自定义文件名） |
 
 ---
 
@@ -122,7 +122,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 | `GiteaManager.cs` | 进程识别（含自定义文件名）、前后台启停、外部模式判断与性能采样 |
 | `GiteaInstaller.cs` | 官方版本查询、流式下载（含进度与取消）、SHA256 校验与端口就绪等待 |
 | `GiteaConfig.cs` | 轻检测、手动路径校验、`app.ini` 读取与端口一致性检查 |
-| `Settings.cs` | `GiteaDesk.config` 读写与当前用户开机启动项注册表管理 |
+| `Settings.cs` | 注册表设置读写（`HKCU\Software\GiteaDesk`、旧配置迁移与开机启动项管理） |
 | `IconHelper.cs` | GDI+ 动态绘制运行/启动/停止状态图标及多尺寸 `.ico` 打包 |
 | `app.manifest` | Windows 10/11 兼容性与 Per-Monitor V2 高分屏声明 |
 | `build.ps1` | 一键编译脚本（基于系统自带 `csc.exe`） |
@@ -139,5 +139,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 4. **开机自启管理**：开启「开机自启 Gitea」后，可在 Windows **任务管理器 → 启动应用** 中随时查看或禁用 `GiteaDesk` 项；移动 `GiteaDesk.exe` 位置后建议重新开关一次该选项以更新启动路径。
 5. **配置只读不改写**：本工具不会自动修改你的 Gitea `app.ini` 文件。如果提示 `ROOT_URL` 与 `HTTP_PORT` 端口不一致，请按需手动编辑 `custom\conf\app.ini` 后重启服务。
 6. **端口建议**：若本地 `3000` 端口常用于其他开发项目，可把 `app.ini` 的 `HTTP_PORT` 和 `ROOT_URL` 改为冷门端口（例如 `23000`），避开常见开发端口、Hyper-V/WSL 保留段和 Windows 动态端口段（`49152–65535`）。
-7. **防误杀与隐私**：本工具不做全盘扫描、不请求管理员权限，除点击「一键下载安装」访问官方源外不联网。
-8. **仓库不含二进制**：`.gitignore` 默认忽略 `*.exe` 与 `GiteaDesk.config`；如需直接分发 `GiteaDesk.exe`，可上传到 GitHub Releases。
+7. **零附带文件与隐私**：运行时不在程序目录生成任何配置文件或日志，不做全盘扫描、不请求管理员权限，除点击「一键下载安装」访问官方源外不联网。移动 `GiteaDesk.exe` 后依然记得先前关联的 Gitea 路径。
+8. **仓库不含二进制**：`.gitignore` 默认忽略 `*.exe` 与历史配置文件；如需直接分发 `GiteaDesk.exe`，可上传到 GitHub Releases。

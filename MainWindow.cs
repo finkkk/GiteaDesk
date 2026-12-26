@@ -203,7 +203,7 @@ namespace GiteaDesk
 
         /// <summary>
         /// Resolution order (all fast, safe, non-recursive):
-        /// 1. Saved path in GiteaDesk.config (GiteaExePath / GiteaDir)
+        /// 1. Saved path in HKCU\Software\GiteaDesk (GiteaExePath / GiteaDir)
         /// 2. Same directory as GiteaDesk.exe
         /// 3. Optional lightweight probe (running gitea*.exe, Windows service 'gitea', PATH)
         /// </summary>
