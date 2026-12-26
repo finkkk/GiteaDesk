@@ -58,6 +58,8 @@ namespace GiteaDesk
         private Drawing.Icon _icoRunning;
         private Drawing.Icon _icoStarting;
         private Drawing.Icon _icoStopped;
+        private Drawing.Icon _winIconBig;
+        private Drawing.Icon _winIconSmall;
         private TrayIconState _currentTrayState = TrayIconState.Stopped;
 
         // Header controls
@@ -102,7 +104,6 @@ namespace GiteaDesk
         private TextBlock _heroPidUptimeText;
         private Border _heroModeBadge;
         private TextBlock _heroModeBadgeText;
-        private Border _heroStoppedBadge;
         private Border _uninitBanner;
         private TextBlock _uninitBannerText;
         private Border _warningBanner;
@@ -192,6 +193,7 @@ namespace GiteaDesk
             SyncSettingsControls();
 
             this.Closing += MainWindow_Closing;
+            this.SourceInitialized += MainWindow_SourceInitialized;
             this.Loaded += MainWindow_Loaded;
 
             _timer = new DispatcherTimer();
@@ -281,8 +283,22 @@ namespace GiteaDesk
 
             try
             {
+                // Keep explicit high-res ICON_BIG for crisp taskbar & Alt-Tab rendering (matching Steam/Unity/Office)
+                int bigSz = Math.Max(48, WinForms.SystemInformation.IconSize.Width * 2);
                 int smallSz = Math.Max(16, WinForms.SystemInformation.SmallIconSize.Width);
-                this.Icon = CreateBitmapSourceFromLogo(smallSz, TrayIconState.Running);
+                _winIconBig = IconHelper.CreateIcon(bigSz, TrayIconState.Running);
+                _winIconSmall = IconHelper.CreateIcon(smallSz, TrayIconState.Running);
+            }
+            catch { }
+        }
+
+        private void MainWindow_SourceInitialized(object sender, EventArgs e)
+        {
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                if (_winIconBig != null) SendMessage(hwnd, WM_SETICON, new IntPtr(ICON_BIG), _winIconBig.Handle);
+                if (_winIconSmall != null) SendMessage(hwnd, WM_SETICON, new IntPtr(ICON_SMALL), _winIconSmall.Handle);
             }
             catch { }
         }
@@ -534,7 +550,7 @@ namespace GiteaDesk
             _setupTitle = new TextBlock
             {
                 Text = "未检测到 Gitea",
-                FontSize = 18,
+                FontSize = 18.5,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(ColTextPrimary),
                 HorizontalAlignment = HorizontalAlignment.Center
@@ -543,11 +559,12 @@ namespace GiteaDesk
 
             _setupDesc = new TextBlock
             {
-                Text = "可手动关联已有路径，或指定目录一键下载安装最新版。",
-                FontSize = 12,
+                Text = "",
+                FontSize = 11.5,
                 Foreground = new SolidColorBrush(ColTextMuted),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 4, 0, 0)
+                Margin = new Thickness(0, 4, 0, 0),
+                Visibility = Visibility.Collapsed
             };
             heroHeader.Children.Add(_setupDesc);
             section.Children.Add(heroHeader);
@@ -563,11 +580,11 @@ namespace GiteaDesk
             StackPanel manualStack = new StackPanel();
             manualStack.Children.Add(new TextBlock
             {
-                Text = "已有 Gitea？指定路径",
-                FontSize = 12.5,
+                Text = "手动定位",
+                FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColTextPrimary),
-                Margin = new Thickness(0, 0, 0, 8)
+                Foreground = new SolidColorBrush(ColTextSecondary),
+                Margin = new Thickness(1, 0, 0, 8)
             });
 
             Grid manualRow = new Grid();
@@ -577,7 +594,7 @@ namespace GiteaDesk
             manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6, GridUnitType.Pixel) });
             manualRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52, GridUnitType.Pixel) });
 
-            Grid inputWrap = CreateFlatTextBox("粘贴目录或 gitea.exe 路径", out _txtManualPath, out _manualPathPlaceholder);
+            Grid inputWrap = CreateFlatTextBox("目录或 gitea.exe 路径", out _txtManualPath, out _manualPathPlaceholder);
             _txtManualPath.KeyDown += delegate(object s, KeyEventArgs e)
             {
                 if (e.Key == Key.Enter) ApplyManualPathCheck();
@@ -593,7 +610,7 @@ namespace GiteaDesk
             Grid.SetColumn(_btnBrowseExe, 2);
             manualRow.Children.Add(_btnBrowseExe);
 
-            _btnCheckPath = CreateFlatButton("检测", ColTextPrimary, Colors.White, Color.FromRgb(48, 48, 54), 32, 7);
+            _btnCheckPath = CreateFlatButton("关联", ColTextPrimary, Colors.White, Color.FromRgb(48, 48, 54), 32, 7);
             _btnCheckPath.FontSize = 11.5;
             _btnCheckPath.FontWeight = FontWeights.Medium;
             _btnCheckPath.Click += delegate { ApplyManualPathCheck(); };
@@ -625,17 +642,17 @@ namespace GiteaDesk
             StackPanel installStack = new StackPanel();
             installStack.Children.Add(new TextBlock
             {
-                Text = "尚未安装？一键下载安装",
-                FontSize = 12.5,
+                Text = "一键安装",
+                FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColTextPrimary),
-                Margin = new Thickness(0, 0, 0, 8)
+                Foreground = new SolidColorBrush(ColTextSecondary),
+                Margin = new Thickness(1, 0, 0, 8)
             });
 
             Grid dirRow = new Grid { Margin = new Thickness(0, 0, 0, 9) };
             dirRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             dirRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6, GridUnitType.Pixel) });
-            dirRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72, GridUnitType.Pixel) });
+            dirRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52, GridUnitType.Pixel) });
 
             TextBlock unusedPlaceholder;
             Grid installDirWrap = CreateFlatTextBox("选择安装目录", out _txtInstallDir, out unusedPlaceholder);
@@ -643,7 +660,7 @@ namespace GiteaDesk
             Grid.SetColumn(installDirWrap, 0);
             dirRow.Children.Add(installDirWrap);
 
-            _btnBrowseInstallDir = CreateFlatButton("选择目录", ColSurface, ColTextSecondary, ColFillHover, 32, 7);
+            _btnBrowseInstallDir = CreateFlatButton("选择", ColSurface, ColTextSecondary, ColFillHover, 32, 7);
             _btnBrowseInstallDir.FontSize = 11.5;
             _btnBrowseInstallDir.BorderThickness = new Thickness(1);
             _btnBrowseInstallDir.BorderBrush = new SolidColorBrush(ColBorder);
@@ -652,7 +669,7 @@ namespace GiteaDesk
             dirRow.Children.Add(_btnBrowseInstallDir);
             installStack.Children.Add(dirRow);
 
-            _btnInstallGitea = CreateFlatIconButton("一键下载安装到该目录", IconDownload,
+            _btnInstallGitea = CreateFlatIconButton("下载并安装最新版", IconDownload,
                 ColGreen, Colors.White, ColGreenHover, 38, 8.5, 12.5, FontWeights.SemiBold);
             _btnInstallGitea.HorizontalAlignment = HorizontalAlignment.Stretch;
             _btnInstallGitea.Click += delegate { StartOneClickInstall(); };
@@ -886,20 +903,12 @@ namespace GiteaDesk
                 HorizontalAlignment = HorizontalAlignment.Right,
                 Visibility = Visibility.Collapsed
             };
-            _heroPidUptimeText = new TextBlock
-            {
-                FontSize = 11.5,
-                Foreground = new SolidColorBrush(ColTextMuted),
-                HorizontalAlignment = HorizontalAlignment.Right
-            };
-            _heroRightRunning.Children.Add(_heroPidUptimeText);
 
             _heroModeBadge = new Border
             {
                 Background = new SolidColorBrush(ColGreenSoft),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 2.5, 8, 2.5),
-                Margin = new Thickness(0, 5, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Right
             };
             _heroModeBadgeText = new TextBlock
@@ -910,25 +919,18 @@ namespace GiteaDesk
             };
             _heroModeBadge.Child = _heroModeBadgeText;
             _heroRightRunning.Children.Add(_heroModeBadge);
+
+            _heroPidUptimeText = new TextBlock
+            {
+                FontSize = 11,
+                Foreground = new SolidColorBrush(ColTextMuted),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 5, 0, 0)
+            };
+            _heroRightRunning.Children.Add(_heroPidUptimeText);
+
             Grid.SetColumn(_heroRightRunning, 1);
             topRow.Children.Add(_heroRightRunning);
-
-            _heroStoppedBadge = new Border
-            {
-                Background = new SolidColorBrush(ColFill),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(9, 3.5, 9, 3.5),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            _heroStoppedBadge.Child = new TextBlock
-            {
-                Text = "已停止",
-                FontSize = 11,
-                FontWeight = FontWeights.Medium,
-                Foreground = new SolidColorBrush(ColTextMuted)
-            };
-            Grid.SetColumn(_heroStoppedBadge, 1);
-            topRow.Children.Add(_heroStoppedBadge);
 
             section.Children.Add(topRow);
 
@@ -1060,7 +1062,7 @@ namespace GiteaDesk
 
             _perfMetaText = new TextBlock
             {
-                Text = "暂无运行数据",
+                Text = "",
                 FontSize = 11,
                 Foreground = new SolidColorBrush(ColTextFaint),
                 HorizontalAlignment = HorizontalAlignment.Right,
@@ -1089,20 +1091,20 @@ namespace GiteaDesk
 
         private StackPanel BuildSettingsSection()
         {
-            StackPanel section = new StackPanel { Margin = new Thickness(20, 13, 20, 15) };
+            StackPanel section = new StackPanel { Margin = new Thickness(20, 12, 20, 14) };
 
             section.Children.Add(CreateSettingRow(
-                "开机自启 Gitea",
-                "登录 Windows 时静默后台启动并驻留托盘",
+                "开机自启",
+                "登录 Windows 后后台启动并驻留托盘",
                 out _chkBootAutoStart));
             _chkBootAutoStart.Checked += ChkBootAutoStart_Changed;
             _chkBootAutoStart.Unchecked += ChkBootAutoStart_Changed;
 
             StackPanel row2 = CreateSettingRow(
-                "打开软件时自启 Gitea",
-                "启动 GiteaDesk 时若未运行，自动在后台拉起",
+                "启动时自启",
+                "打开本软件时自动后台启动",
                 out _chkAppAutoStart);
-            row2.Margin = new Thickness(0, 12, 0, 0);
+            row2.Margin = new Thickness(0, 11, 0, 0);
             section.Children.Add(row2);
             _chkAppAutoStart.Checked += ChkAppAutoStart_Changed;
             _chkAppAutoStart.Unchecked += ChkAppAutoStart_Changed;
@@ -1657,7 +1659,7 @@ namespace GiteaDesk
                 _installSection.Visibility = Visibility.Collapsed;
                 _installedSections.Visibility = Visibility.Visible;
                 _btnChangePath.Visibility = Visibility.Visible;
-                _footerNotice.Text = "运行时关闭窗口将收进系统托盘 · 右键托盘图标可停止并退出";
+                _footerNotice.Text = "关闭窗口收进托盘 · 右键图标退出并停服";
                 SyncSettingsControls();
             }
             else
@@ -1669,18 +1671,18 @@ namespace GiteaDesk
                 if (_inManualRelinkMode && _config.IsInstalled)
                 {
                     _setupTitle.Text = "更改 Gitea 路径";
-                    _setupDesc.Text = "重新关联已有 Gitea 路径，或选择目录下载安装最新版。";
+                    _setupDesc.Visibility = Visibility.Collapsed;
                     _btnCancelRelink.Visibility = Visibility.Visible;
                 }
                 else
                 {
                     _setupTitle.Text = "未检测到 Gitea";
-                    _setupDesc.Text = "可手动关联已有路径，或指定目录一键下载安装最新版。";
+                    _setupDesc.Visibility = Visibility.Collapsed;
                     _btnCancelRelink.Visibility = Visibility.Collapsed;
                     _notifyIcon.Visible = false;
                 }
 
-                _footerNotice.Text = "未关联有效的 Gitea 前，服务控制与自启设置将自动隐藏";
+                _footerNotice.Text = "关联后显示服务控制与自启设置";
             }
         }
 
@@ -1702,8 +1704,8 @@ namespace GiteaDesk
             else
             {
                 _subtitleText.Text = _inManualRelinkMode && _config.IsInstalled
-                    ? ("当前路径 · " + _config.AppDir)
-                    : "尚未关联本地 Gitea";
+                    ? _config.AppDir
+                    : "未关联";
                 _versionChip.Visibility = Visibility.Collapsed;
             }
         }
@@ -1951,12 +1953,9 @@ namespace GiteaDesk
                 _forceTrayVisibleOnError = false;
                 _lastRunningState = true;
 
-                string statusLabel = snap.Mode == GiteaRunMode.Foreground ? "前台运行中" :
-                                     snap.Mode == GiteaRunMode.Background ? "后台运行中" : "运行中";
                 _heroDot.Fill = new SolidColorBrush(ColGreenDot);
-                _heroStatusText.Text = statusLabel;
+                _heroStatusText.Text = "运行中";
 
-                _heroStoppedBadge.Visibility = Visibility.Collapsed;
                 _heroRightRunning.Visibility = Visibility.Visible;
                 _heroPidUptimeText.Text = "PID " + snap.Pid + " · " + FormatUptime(snap.Uptime);
                 _heroModeBadgeText.Text = snap.ModeLabel;
@@ -1975,7 +1974,7 @@ namespace GiteaDesk
                 double memMax = Math.Max(256.0, GetPeak(_memHistory) * 1.35);
                 SetStaticProgressBar(_memBarTrack, _memBarFill, snap.WorkingSetMb, memMax);
 
-                _perfMetaText.Text = string.Format("私有 {0:0.0} MB · 线程 {1} · 句柄 {2}",
+                _perfMetaText.Text = string.Format("私有 {0:0.0} MB · {1} 线程 · {2} 句柄",
                     snap.PrivateMemMb, snap.ThreadCount, snap.HandleCount);
                 _perfMetaText.Foreground = new SolidColorBrush(ColTextMuted);
 
@@ -2012,7 +2011,6 @@ namespace GiteaDesk
                 _heroDot.Fill = new SolidColorBrush(ColTextFaint);
                 _heroStatusText.Text = "未运行";
                 _heroRightRunning.Visibility = Visibility.Collapsed;
-                _heroStoppedBadge.Visibility = Visibility.Visible;
 
                 _cpuHistory.Clear();
                 _memHistory.Clear();
@@ -2026,8 +2024,7 @@ namespace GiteaDesk
                 SetStaticProgressBar(_memBarTrack, _memBarFill, 0, 100);
                 DrawSparkline(_memChartCanvas, _memHistory, 100, ColBlue);
 
-                _perfMetaText.Text = "暂无运行数据";
-                _perfMetaText.Foreground = new SolidColorBrush(ColTextFaint);
+                _perfMetaText.Text = "";
 
                 RefreshModeSelectorUi();
 
@@ -2469,10 +2466,19 @@ namespace GiteaDesk
                 if (_icoRunning != null) _icoRunning.Dispose();
                 if (_icoStarting != null) _icoStarting.Dispose();
                 if (_icoStopped != null) _icoStopped.Dispose();
+                if (_winIconBig != null) _winIconBig.Dispose();
+                if (_winIconSmall != null) _winIconSmall.Dispose();
             }
             catch { }
             Application.Current.Shutdown();
         }
+
+        private const int WM_SETICON = 0x0080;
+        private const int ICON_SMALL = 0;
+        private const int ICON_BIG = 1;
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
 
         [DllImport("gdi32.dll")]
         private static extern bool DeleteObject(IntPtr hObject);

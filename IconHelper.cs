@@ -35,8 +35,8 @@ namespace GiteaDesk
                 Color bgBottom;
                 if (state == TrayIconState.Running)
                 {
-                    bgTop = Color.FromArgb(98, 166, 44);
-                    bgBottom = Color.FromArgb(78, 140, 31);
+                    bgTop = Color.FromArgb(100, 170, 44);
+                    bgBottom = Color.FromArgb(74, 136, 28);
                 }
                 else if (state == TrayIconState.Starting)
                 {
@@ -49,10 +49,10 @@ namespace GiteaDesk
                     bgBottom = Color.FromArgb(113, 113, 122);
                 }
 
-                // Rounded square background badge
-                float pad = s * 0.04f;
+                // Fill nearly edge-to-edge so taskbar visual weight matches Unity / Steam / Office
+                float pad = s * 0.02f;
                 float badgeSize = s - pad * 2f;
-                float corner = badgeSize * 0.26f;
+                float corner = badgeSize * 0.24f;
                 using (GraphicsPath badge = CreateRoundedRect(pad, pad, badgeSize, badgeSize, corner))
                 using (LinearGradientBrush brush = new LinearGradientBrush(
                     new RectangleF(pad, pad, badgeSize, badgeSize),
@@ -61,27 +61,25 @@ namespace GiteaDesk
                     g.FillPath(brush, badge);
                 }
 
-                // Minimalist Gitea-inspired white teacup body
+                // Crisp, bold Gitea-inspired white teacup
                 using (SolidBrush whiteBrush = new SolidBrush(Color.White))
                 {
-                    // Cup handle (left side like Gitea logo)
-                    float penW = Math.Max(1.4f, s * 0.075f);
+                    float penW = Math.Max(1.6f, s * 0.082f);
                     using (Pen handlePen = new Pen(Color.White, penW))
                     {
                         handlePen.StartCap = LineCap.Round;
                         handlePen.EndCap = LineCap.Round;
-                        g.DrawArc(handlePen, s * 0.18f, s * 0.34f, s * 0.24f, s * 0.32f, 80f, 200f);
+                        g.DrawArc(handlePen, s * 0.145f, s * 0.32f, s * 0.26f, s * 0.34f, 80f, 200f);
                     }
 
-                    // Cup body (slightly rounded bottom)
                     using (GraphicsPath cup = new GraphicsPath())
                     {
-                        float cx = s * 0.29f;
-                        float cy = s * 0.27f;
-                        float cw = s * 0.54f;
-                        float ch = s * 0.50f;
-                        float rTop = s * 0.04f;
-                        float rBot = s * 0.18f;
+                        float cx = s * 0.27f;
+                        float cy = s * 0.25f;
+                        float cw = s * 0.57f;
+                        float ch = s * 0.53f;
+                        float rTop = s * 0.045f;
+                        float rBot = s * 0.19f;
 
                         cup.AddArc(cx, cy, rTop * 2f, rTop * 2f, 180f, 90f);
                         cup.AddArc(cx + cw - rTop * 2f, cy, rTop * 2f, rTop * 2f, 270f, 90f);
@@ -92,39 +90,37 @@ namespace GiteaDesk
                     }
                 }
 
-                // Tiny tilted git node mark inside the cup (only clear at >= 16px)
+                // Git branch mark inside cup
                 Color markColor = Color.FromArgb(
-                    state == TrayIconState.Running ? 78 : (state == TrayIconState.Starting ? 200 : 107),
-                    state == TrayIconState.Running ? 134 : (state == TrayIconState.Starting ? 110 : 114),
-                    state == TrayIconState.Running ? 26 : (state == TrayIconState.Starting ? 10 : 128));
+                    state == TrayIconState.Running ? 74 : (state == TrayIconState.Starting ? 200 : 113),
+                    state == TrayIconState.Running ? 136 : (state == TrayIconState.Starting ? 110 : 113),
+                    state == TrayIconState.Running ? 28 : (state == TrayIconState.Starting ? 10 : 122));
 
-                float gitPenW = Math.Max(1.0f, s * 0.048f);
+                float gitPenW = Math.Max(1.1f, s * 0.052f);
                 using (Pen mp = new Pen(markColor, gitPenW))
                 using (SolidBrush mb = new SolidBrush(markColor))
                 {
                     mp.StartCap = LineCap.Round;
                     mp.EndCap = LineCap.Round;
-                    // Rotated git tag diamond stem
-                    float n1x = s * 0.47f, n1y = s * 0.42f;
-                    float n2x = s * 0.56f, n2y = s * 0.62f;
-                    float n3x = s * 0.65f, n3y = s * 0.46f;
+                    float n1x = s * 0.46f, n1y = s * 0.405f;
+                    float n2x = s * 0.555f, n2y = s * 0.62f;
+                    float n3x = s * 0.65f, n3y = s * 0.455f;
                     g.DrawLine(mp, n1x, n1y, n2x, n2y);
-                    g.DrawLine(mp, n1x + s * 0.03f, n1y + s * 0.07f, n3x, n3y);
+                    g.DrawLine(mp, n1x + s * 0.032f, n1y + s * 0.075f, n3x, n3y);
 
-                    float nr = Math.Max(1.0f, s * 0.052f);
+                    float nr = Math.Max(1.1f, s * 0.056f);
                     g.FillEllipse(mb, n1x - nr, n1y - nr, nr * 2f, nr * 2f);
                     g.FillEllipse(mb, n2x - nr, n2y - nr, nr * 2f, nr * 2f);
                     g.FillEllipse(mb, n3x - nr, n3y - nr, nr * 2f, nr * 2f);
                 }
 
-                // Tea saucer/subtle bottom shine line
                 if (size >= 24)
                 {
-                    using (Pen sp = new Pen(Color.FromArgb(180, 255, 255, 255), Math.Max(1.0f, s * 0.035f)))
+                    using (Pen sp = new Pen(Color.FromArgb(190, 255, 255, 255), Math.Max(1.2f, s * 0.038f)))
                     {
                         sp.StartCap = LineCap.Round;
                         sp.EndCap = LineCap.Round;
-                        g.DrawLine(sp, s * 0.33f, s * 0.83f, s * 0.79f, s * 0.83f);
+                        g.DrawLine(sp, s * 0.31f, s * 0.845f, s * 0.80f, s * 0.845f);
                     }
                 }
             }
@@ -152,7 +148,8 @@ namespace GiteaDesk
 
         public static void SaveMultiSizeIco(string path, TrayIconState state)
         {
-            int[] sizes = new int[] { 16, 24, 32, 48, 64, 256 };
+            // Include 20 & 40 for pixel-exact 125% DPI Windows 11 taskbar & shell rendering
+            int[] sizes = new int[] { 16, 20, 24, 32, 40, 48, 64, 256 };
             List<byte[]> images = new List<byte[]>();
             foreach (int sz in sizes)
             {
@@ -167,7 +164,6 @@ namespace GiteaDesk
             using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write))
             using (BinaryWriter bw = new BinaryWriter(fs))
             {
-                // ICONDIR header
                 bw.Write((ushort)0);
                 bw.Write((ushort)1);
                 bw.Write((ushort)sizes.Length);
@@ -177,12 +173,12 @@ namespace GiteaDesk
                 {
                     int sz = sizes[i];
                     byte dim = sz >= 256 ? (byte)0 : (byte)sz;
-                    bw.Write(dim); // width
-                    bw.Write(dim); // height
-                    bw.Write((byte)0); // colors
-                    bw.Write((byte)0); // reserved
-                    bw.Write((ushort)1); // planes
-                    bw.Write((ushort)32); // bpp
+                    bw.Write(dim);
+                    bw.Write(dim);
+                    bw.Write((byte)0);
+                    bw.Write((byte)0);
+                    bw.Write((ushort)1);
+                    bw.Write((ushort)32);
                     bw.Write((uint)images[i].Length);
                     bw.Write((uint)offset);
                     offset += images[i].Length;

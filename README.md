@@ -2,11 +2,11 @@
 
 轻量级 Windows 单文件 Gitea 桌面服务控制台，支持一键下载安装、前后台模式选择、启停控制、实时性能监控、系统托盘驻留与开机自启。
 
-无需安装额外运行库，编译后仅约 **106 KB**（基于系统自带 .NET Framework 4.8），无边框扁平设计，可放在任意目录管理本地 Gitea。
+无需安装额外运行库，编译后仅约 **110 KB**（基于系统自带 .NET Framework 4.8），无边框扁平设计，可放在任意目录管理本地 Gitea。
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D4?style=flat-square)
 ![Runtime](https://img.shields.io/badge/Runtime-.NET%20Framework%204.8-512BD4?style=flat-square)
-![Size](https://img.shields.io/badge/Single%20EXE-~106%20KB-569725?style=flat-square)
+![Size](https://img.shields.io/badge/Single%20EXE-~110%20KB-569725?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-71717A?style=flat-square)
 
 ---
